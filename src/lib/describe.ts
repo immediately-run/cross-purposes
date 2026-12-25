@@ -74,7 +74,7 @@ export const MISSION: Record<MissionKind, { name: string; brief: string; steps: 
   relocation: {
     name: 'Relocation',
     brief: 'Your headquarters is no longer safe. Prepare a house across the river and move your Head there.',
-    steps: ['Take the new house', 'Supply it', 'Bring the Head there and stay one minute'],
+    steps: ['Take the new house', 'Supply it', 'Bring the Head there and stay for a while'],
   },
   lifeline: {
     name: 'Lifeline',

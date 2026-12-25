@@ -4,6 +4,7 @@ import { BALANCE } from '../data/balance.ts';
 import type { IconName } from '../data/icons.ts';
 import { lookout, type City } from '../sim/city.ts';
 import { canPay, onFoot, RATE } from '../sim/sim.ts';
+import { seconds } from '../sim/missions.ts';
 import { NEUTRAL, type Command, type Goods, type LinkKind, type UnitKind } from '../sim/types.ts';
 import type { TeamView, View } from '../sim/view.ts';
 import { blocked, makerKind, makersOf, placesFor, priceAt, type Convertible } from './build.ts';
@@ -36,6 +37,11 @@ export function advise(view: View, city: City, spy = -1): Advice | null {
   const hq = all.find((i) => held(i) && view.sites[i].facility === 'hq') ?? -1;
   const heart = city.sites[hq >= 0 ? hq : m.sites[0]];
   const gap = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y);
+  /** "2 minutes", for work of this mission. */
+  const took = (what: 'search' | 'settle'): string => {
+    const s = seconds(BALANCE, m.kind, what);
+    return s < 90 ? `${s} seconds` : `about ${Math.round(s / 60)} minutes`;
+  };
   const fighter = (t: TeamView) => !t.kinds.includes('head') && t.kinds.some((k) => k === 'rifles' || k === 'breachers' || k === 'armour');
   const taker = (t: TeamView) => fighter(t) && t.kinds.some((k) => onFoot(k));
   const busy = (t: TeamView) => isBusy(view, t);
@@ -136,8 +142,8 @@ export function advise(view: View, city: City, spy = -1): Advice | null {
     if (view.vans[0] < Math.min(view.vans[1], 7)) return make('van', 'More vans carry more.');
     if (view.vans[1] < 8) return turnInto('depot', 'A depot lets you have four more vans.');
     const road = view.links.some((l) => l.kind === 'express' && l.owner === view.me) || view.jobs.some((j) => j.kind === 'link');
-    const metal = (gap(city.sites[from], city.sites[to]) * 1.4 * BALANCE.links.express.metal) / 100;
-    if (!road && view.goods.metal > metal + 40 && m.kind !== 'lifeline') return tip('express', 'Vans go twice as fast on an express road. Build one along the supply run.', to, [track('express', from, to)]);
+    const metal = (gap(city.sites[from], city.sites[to]) * 1.6 * BALANCE.links.express.metal) / 100;
+    if (!road && m.kind !== 'lifeline' && gap(city.sites[from], city.sites[to]) * 1.5 < BALANCE.links.express.max && view.goods.metal > metal + 40) return tip('express', 'Vans go twice as fast on an express road. Build one along the supply run.', to, [track('express', from, to)]);
     return null;
   };
 
@@ -191,62 +197,70 @@ export function advise(view: View, city: City, spy = -1): Advice | null {
     if (sent) return tip('target', `${text} ${lift.length > 0 ? 'A van would be faster: they cannot take the metro.' : 'They are on their way: guard them.'}`, site, lift, t.id);
     return tip('target', text, site, [{ t: 'go', team: t.id, node: -1, site }, ...lift], t.id);
   };
-  switch (m.kind) {
-    case 'extraction': {
-      if (m.stage === 2 && mine.some((t) => t.cargo > 0 && t.inside === m.sites[3])) return send('engage', m.sites[3], 'Your contact waits for the train. Bring soldiers to hold the station until it leaves.', fighter);
-      if (m.stage === 2) return bring(m.sites[3], `Bring your contact to ${thePlace(city, m.sites[3])}.`, (t) => t.cargo > 0);
-      const agents = mine.filter(hidden);
-      const free = agents.find((t) => !busy(t));
-      const open = left.filter((s) => !going(s, hidden)).sort((a, b) => gap(city.sites[a], free ?? heart) - gap(city.sites[b], free ?? heart));
-      if (free && open.length > 0) return send('agent', open[0], `Your contact is in one of three buildings. Agents get past the guards: search ${thePlace(city, open[0])}.`, (t) => t === free);
-      if (agents.length < 2 && open.length > 0) return make('agent', agents.length === 0 ? 'Agents get past the guards of the places you must search.' : 'A second agent halves the search.');
-      return tip('agent', 'Your agents are searching. It takes a few seconds in each building.', left.find((s) => going(s, hidden)) ?? left[0]);
-    }
-    case 'heist': {
-      const [from, to] = m.sites;
-      const truck = (t: TeamView) => t.kinds.includes('truck');
-      if (m.stage === 2) return bring(to, `Drive the object to ${thePlace(city, to)}, and guard the truck on its way.`, (t) => t.cargo > 0);
-      if (!mine.some(truck)) return make('truck', 'You need a truck for the object.');
-      if (guards(from) > 0 || !view.sites[from].seen) return clear('engage', from, `Beat the guards in ${thePlace(city, from)}.`);
-      return send('truck', from, `The guards are gone. Send the truck into ${thePlace(city, from)}.`, truck);
-    }
-    case 'data': {
-      const telecom = m.sites[3];
-      if (m.done.length >= 2) return held(telecom) ? send('data', telecom, 'Your data is going out. Keep soldiers in the telecom site until it is done.', fighter) : clear('comms', telecom, `Take ${thePlace(city, telecom)} to send your data.`);
-      const agents = mine.filter(hidden);
-      if (agents.length === 0) return make('agent', 'Only agents can copy the files.');
-      const idle = agents.find((t) => !left.some((s) => going(s, (o) => o === t)));
-      const [site] = left.filter((s) => !going(s, hidden)).sort((a, b) => gap(city.sites[a], heart) - gap(city.sites[b], heart));
-      if (idle && site !== undefined) return send('agent', site, `Send an agent into ${thePlace(city, site)} to copy the files.`, (t) => t === idle);
-      if (!held(telecom)) return clear('comms', telecom, `While your agents work, take ${thePlace(city, telecom)}.`);
-      return tip('agent', 'Your agents are copying the files. Keep others away from them.', left[0]);
-    }
-    case 'haul':
-    case 'relocation': {
-      const [goal] = m.sites;
-      if (!held(goal)) return clear('target', goal, `Take ${thePlace(city, goal)}.`);
-      if (m.kind === 'relocation' && m.stage === 2) return bring(goal, `Bring your Head to ${thePlace(city, goal)} and keep it there for a minute.`, (t) => t.kinds.includes('head'));
-      const next = hq >= 0 ? supply(hq, goal) : null;
-      if (next) return next;
-      break;
-    }
-    case 'lifeline': {
-      const [a, b] = m.sites;
-      for (const s of [a, b]) if (!held(s)) return clear('target', s, `Take ${thePlace(city, s)}, one end of your track.`);
-      if (m.stage < 2) {
-        if (view.jobs.some((j) => j.link === 'track' || j.link === 'tunnel')) return tip('crew', 'Your crew is laying the track.', a);
-        const metal = (gap(city.sites[a], city.sites[b]) * 1.5 * BALANCE.links.track.metal) / 100;
-        if (view.goods.metal < metal) return gather(`The track needs about ${Math.round(metal / 10) * 10} metal. Take another metalworks.`, 'metal') ?? tip('metal', 'Save up metal for the track.', a);
-        return tip('track', 'Both ends are yours. Build the track between them.', a, [track('track', a, b)]);
+  const next = ((): Advice | null => {
+    switch (m.kind) {
+      case 'extraction': {
+        if (m.stage === 2 && mine.some((t) => t.cargo > 0 && t.inside === m.sites[3])) return send('engage', m.sites[3], 'Your contact waits for the train. Bring soldiers to hold the station until it leaves.', fighter);
+        if (m.stage === 2) return bring(m.sites[3], `Bring your contact to ${thePlace(city, m.sites[3])}.`, (t) => t.cargo > 0);
+        const agents = mine.filter(hidden);
+        const free = agents.find((t) => !busy(t));
+        const open = left.filter((s) => !going(s, hidden)).sort((a, b) => gap(city.sites[a], free ?? heart) - gap(city.sites[b], free ?? heart));
+        if (free && open.length > 0) return send('agent', open[0], `Your contact is in one of three buildings. Agents get past the guards: search ${thePlace(city, open[0])}.`, (t) => t === free);
+        if (agents.length < 2 && open.length > 0) return make('agent', agents.length === 0 ? 'Agents get past the guards of the places you must search.' : 'A second agent halves the search.');
+        return tip('agent', `Your agents are searching. It takes ${took('search')} in each building.`, left.find((s) => going(s, hidden)) ?? left[0]);
       }
-      const next = supply(a, b);
-      if (next) return next;
-      break;
+      case 'heist': {
+        const [from, to] = m.sites;
+        const truck = (t: TeamView) => t.kinds.includes('truck');
+        if (m.stage === 2) return bring(to, `Drive the object to ${thePlace(city, to)}, and guard the truck on its way.`, (t) => t.cargo > 0);
+        if (!mine.some(truck)) return make('truck', 'You need a truck for the object.');
+        if (guards(from) > 0 || !view.sites[from].seen) return clear('engage', from, `Beat the guards in ${thePlace(city, from)}.`);
+        return send('truck', from, `The guards are gone. Send the truck into ${thePlace(city, from)}.`, truck);
+      }
+      case 'data': {
+        const telecom = m.sites[3];
+        if (m.done.length >= 2) return held(telecom) ? send('data', telecom, 'Your data is going out. Keep soldiers in the telecom site until it is done.', fighter) : clear('comms', telecom, `Take ${thePlace(city, telecom)} to send your data.`);
+        const agents = mine.filter(hidden);
+        if (agents.length === 0) return make('agent', 'Only agents can copy the files.');
+        const idle = agents.find((t) => !left.some((s) => going(s, (o) => o === t)));
+        const [site] = left.filter((s) => !going(s, hidden)).sort((a, b) => gap(city.sites[a], heart) - gap(city.sites[b], heart));
+        if (idle && site !== undefined) return send('agent', site, `Send an agent into ${thePlace(city, site)} to copy the files.`, (t) => t === idle);
+        if (agents.length < 2 && site !== undefined && m.done.length === 0) return make('agent', 'A second agent can copy the other files at the same time.');
+        if (!held(telecom)) return clear('comms', telecom, `While your agents work, take ${thePlace(city, telecom)}.`);
+        return tip('agent', 'Your agents are copying the files. Keep others away from them.', left[0]);
+      }
+      case 'haul':
+      case 'relocation': {
+        const [goal] = m.sites;
+        if (!held(goal)) return clear('target', goal, `Take ${thePlace(city, goal)}.`);
+        if (m.kind === 'relocation' && m.stage === 2) return bring(goal, `Bring your Head to ${thePlace(city, goal)} and keep it there for ${took('settle')}.`, (t) => t.kinds.includes('head'));
+        const next = hq >= 0 ? supply(hq, goal) : null;
+        if (next) return next;
+        break;
+      }
+      case 'lifeline': {
+        const [a, b] = m.sites;
+        for (const s of [a, b]) if (!held(s)) return clear('target', s, `Take ${thePlace(city, s)}, one end of your track.`);
+        if (m.stage < 2) {
+          if (view.jobs.some((j) => j.link === 'track' || j.link === 'tunnel')) return tip('crew', 'Your crew is laying the track.', a);
+          const metal = (gap(city.sites[a], city.sites[b]) * 1.5 * BALANCE.links.track.metal) / 100;
+          if (view.goods.metal < metal) return gather(`The track needs about ${Math.round(metal / 10) * 10} metal. Take another metalworks.`, 'metal') ?? tip('metal', 'Save up metal for the track.', a);
+          return tip('track', 'Both ends are yours. Build the track between them.', a, [track('track', a, b)]);
+        }
+        const next = supply(a, b);
+        if (next) return next;
+        break;
+      }
     }
-  }
-  if (!all.some((i) => held(i) && view.sites[i].facility === 'barracks')) return turnInto('barracks', 'Everybody will soon know where you deliver, so you need soldiers there.');
+    return null;
+  })();
+  const rich = view.goods.money > 260 && view.goods.food > 160;
+  if (next && (next.act.length > 0 || !rich)) return next;
+  // Nothing to do for the mission but wait: get stronger, and find out about the others.
+  if (!all.some((i) => held(i) && view.sites[i].facility === 'barracks')) return turnInto('barracks', 'Barracks make soldiers faster, and breachers too. You will need them once everybody knows where your mission ends.');
   const dark = view.intel.find((i) => i.level < 3);
-  if (dark) return listen(dark.player);
-  if (view.command[0] < view.command[1]) return make('rifles', 'Everybody will soon know where you deliver. Put soldiers there.');
-  return null;
+  const spying = dark && listen(dark.player);
+  if (spying && (!next || spying.act.length > 0)) return spying;
+  if (view.command[0] < view.command[1]) return make('rifles', 'You have goods to spare. More soldiers keep what is yours.');
+  return next;
 }
