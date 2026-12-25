@@ -8,7 +8,7 @@ import { deliver, haulFor, stepEnd, stepMissions } from './missions.ts';
 import { advance, ahead, findWay, headFor, teamSpeed, travelOf } from './network.ts';
 import { stepCommand, stepSight } from './sight.ts';
 import { calmFor, onFoot, pay, refreshNetwork, STEP, tell, undercover, type Sim } from './sim.ts';
-import { NEUTRAL, type Job, type Member, type type Route, type Site, type Team, type TeamUnit, type UnitKind, type Worker } from './types.ts';
+import { NEUTRAL, type Job, type Member, type Route, type Site, type Team, type TeamUnit, type UnitKind, type Worker } from './types.ts';
 
 const HALF = 5;
 
