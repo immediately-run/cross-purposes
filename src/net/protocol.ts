@@ -3,7 +3,7 @@ import type { SiteView, TeamView, View, WorkerView } from '../sim/view.ts';
 import type { Level } from './table.ts';
 
 /** Bump when a message changes shape: phones on different versions say so instead of misreading. */
-export const VERSION = 2;
+export const VERSION = 3;
 
 export interface LobbyPlayer {
   id: string;

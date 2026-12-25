@@ -6,6 +6,7 @@ import { fits, isResource, newTeam, newWorker } from './make.ts';
 import { canHit, soldiers, stepCombat } from './combat.ts';
 import { deliver, haulFor, stepEnd, stepMissions } from './missions.ts';
 import { advance, ahead, headFor, teamSpeed, travelOf } from './network.ts';
+import { stepIntel } from './intel.ts';
 import { stepLead, stepSight } from './sight.ts';
 import { calmFor, onFoot, pay, refreshNetwork, STEP, tell, undercover, type Sim } from './sim.ts';
 import { NEUTRAL, type Job, type Member, type Route, type Site, type Team, type TeamUnit, type UnitKind, type Worker, type World } from './types.ts';
@@ -27,6 +28,7 @@ export function step(sim: Sim): void {
     heal(sim);
     stepLead(sim);
     stepSight(sim);
+    stepIntel(sim, HALF / 10);
     stepEnd(sim);
   }
 }

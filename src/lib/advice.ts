@@ -2,7 +2,7 @@
 // It knows no more than the player does.
 import { BALANCE } from '../data/balance.ts';
 import type { IconName } from '../data/icons.ts';
-import type { City } from '../sim/city.ts';
+import { lookout, type City } from '../sim/city.ts';
 import { canPay, onFoot, RATE } from '../sim/sim.ts';
 import { NEUTRAL, type Command, type Goods, type LinkKind, type UnitKind } from '../sim/types.ts';
 import type { TeamView, View } from '../sim/view.ts';
@@ -26,7 +26,8 @@ export interface Advice {
 const AN: Partial<Record<UnitKind, string>> = { rifles: 'rifles', breachers: 'breachers', armour: 'an armoured car', agent: 'an agent' };
 const RESOURCE = ['money', 'food', 'fuel', 'metal'];
 
-export function advise(view: View, city: City): Advice | null {
+/** The next step for our own mission, or, with `spy`, towards finding out about that rival's. */
+export function advise(view: View, city: City, spy = -1): Advice | null {
   const m = view.mission;
   const mine = view.teams.filter((t) => t.owner === view.me);
   const ownOf = (t: TeamView) => view.own.find((o) => o.id === t.id)!;
@@ -49,6 +50,8 @@ export function advise(view: View, city: City): Advice | null {
     return kind === 'police' || kind === 'gov' || kind === 'museum' ? 2 : 0;
   };
   const tip = (icon: IconName, text: string, site = -1, act: Command[] = [], team = -1): Advice => ({ icon, text, site, team, act, at: site >= 0 ? city.sites[site] : undefined });
+
+  const hidden = (t: TeamView) => t.kinds.every((k) => k === 'agent');
 
   /** Send the team that suits best. */
   const send = (icon: IconName, site: number, text: string, fit: (t: TeamView) => boolean): Advice => {
@@ -138,6 +141,23 @@ export function advise(view: View, city: City): Advice | null {
     return null;
   };
 
+  const listen = (rival: number): Advice => {
+    const { name } = view.players[rival];
+    const head = view.teams.find((t) => t.owner === rival && t.kinds.includes('head'));
+    const home = all.find((i) => view.sites[i].owner === rival && view.sites[i].facility === 'hq');
+    const at = head ?? (home === undefined ? undefined : city.sites[home]);
+    if (!at) return tip('agent', `Nobody knows where ${name}’s Head is now. Look for it, or take a telecom site: it hears whoever moves nearby.`);
+    const agents = mine.filter(hidden).sort((a, b) => gap(a, at) - gap(b, at));
+    if (agents.length === 0) return make('agent', `Only an agent gets close to ${name}’s Head unnoticed.`);
+    if (gap(agents[0], at) <= BALANCE.intel.agent.range) return { ...tip('agent', `Your agent is listening in on ${name}. Keep it there, away from soldiers.`, -1, [], agents[0].id), at: agents[0] };
+    const node = lookout(city, at.x, at.y);
+    const sent = agents.find((t) => (ownOf(t).orders[0] as { node?: number } | undefined)?.node === node);
+    if (sent) return { ...tip('agent', `Your agent is on its way to ${name}’s Head.`, -1, [], sent.id), at };
+    const free = agents.find((t) => !busy(t)) ?? agents[0];
+    return { ...tip('agent', `Send an agent close to ${name}’s Head to learn their mission.`, -1, [{ t: 'go', team: free.id, node, site: -1 }], free.id), at };
+  };
+  if (spy >= 0) return listen(spy);
+
   // ---- first of all something to live on
   const goods = view.routes.filter((r) => r.kind === 'gather').length;
   const moving = mine.filter((t) => taker(t) && busy(t));
@@ -157,7 +177,6 @@ export function advise(view: View, city: City): Advice | null {
 
   // ---- then the mission
   const left = m.sites.slice(0, 3).filter((s) => !m.done.includes(s));
-  const hidden = (t: TeamView) => t.kinds.every((k) => k === 'agent');
   if (m.dropped >= 0) {
     const at = city.nodes[m.dropped];
     const [near] = mine.filter((t) => !t.kinds.includes('head') && (m.kind !== 'heist' || t.kinds.includes('truck'))).sort((a, b) => gap(a, at) - gap(b, at));
@@ -174,6 +193,7 @@ export function advise(view: View, city: City): Advice | null {
   };
   switch (m.kind) {
     case 'extraction': {
+      if (m.stage === 2 && mine.some((t) => t.cargo > 0 && t.inside === m.sites[3])) return send('engage', m.sites[3], 'Your contact waits for the train. Bring soldiers to hold the station until it leaves.', fighter);
       if (m.stage === 2) return bring(m.sites[3], `Bring your contact to ${thePlace(city, m.sites[3])}.`, (t) => t.cargo > 0);
       const agents = mine.filter(hidden);
       const free = agents.find((t) => !busy(t));
@@ -225,6 +245,8 @@ export function advise(view: View, city: City): Advice | null {
     }
   }
   if (!all.some((i) => held(i) && view.sites[i].facility === 'barracks')) return turnInto('barracks', 'Everybody will soon know where you deliver, so you need soldiers there.');
+  const dark = view.intel.find((i) => i.level < 3);
+  if (dark) return listen(dark.player);
   if (view.command[0] < view.command[1]) return make('rifles', 'Everybody will soon know where you deliver. Put soldiers there.');
   return null;
 }

@@ -171,6 +171,8 @@ export interface Player {
   mission: Mission;
   /** Site owners and facilities as last seen, by site. */
   seen: Array<[number, Facility | null]>;
+  /** Seconds this player has listened in on each other one. */
+  heard: number[];
   /** Goods brought in over the whole match; settles ties. */
   delivered: number;
 }
@@ -193,6 +195,9 @@ export type GameEvent = { to: number } & (
   | { t: 'alarm'; player: number; site: number }
   | { t: 'out'; player: number; by: number }
   | { t: 'curfew' }
+  /** We know more about a rival; somebody knows more about us. */
+  | { t: 'intel'; player: number; level: number }
+  | { t: 'overheard'; level: number }
   | { t: 'ping'; player: number; x: number; y: number }
   | { t: 'refused'; why: Refusal }
   | { t: 'over' }

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BALANCE } from '../src/data/balance.ts';
+import { lookout } from '../src/sim/city.ts';
 import { command } from '../src/sim/commands.ts';
 import { findWay } from '../src/sim/network.ts';
 import { refreshNetwork } from '../src/sim/sim.ts';
@@ -236,4 +237,35 @@ test('nonsense from another phone does nothing', () => {
   ];
   for (const c of junk) assert.doesNotThrow(() => command(sim, 0, c as unknown as Command), JSON.stringify(c));
   assert.equal(JSON.stringify(sim.world), before);
+});
+
+test('an agent near a rival Head learns the mission in three steps, and nothing leaks before', () => {
+  const sim = match(3, ['haul', 'data']);
+  const about = () => viewFor(sim, 0).intel[0];
+  const head = teamOf(sim, 1, 'head');
+  sim.world.teams = sim.world.teams.filter((t) => t.owner !== 1 || t === head);
+  assert.deepEqual([about().level, about().kind, about().sites, about().progress], [0, null, [], 0]);
+  const spy = newTeam(sim, 0, lookout(city, head.x, head.y), [{ kind: 'agent', hp: 60 }]);
+  const { level } = BALANCE.intel;
+  run(sim, level + 1);
+  assert.deepEqual([about().level, about().kind, about().sites], [1, 'data', []]);
+  run(sim, level);
+  assert.deepEqual([about().level, about().sites], [2, sim.world.players[1].mission.sites]);
+  sim.world.teams = sim.world.teams.filter((t) => t !== spy);
+  run(sim, level * 2);
+  assert.equal(about().level, 2, 'nobody listens any more');
+  assert.equal(viewFor(sim, 1).intel[0].level, 0);
+});
+
+test('a telecom site near a rival Head listens in too, only slower', () => {
+  const sim = match(3, ['haul', 'data']);
+  const head = teamOf(sim, 1, 'head');
+  const { wire, level } = BALANCE.intel;
+  const mast = city.sites.find((s) => s.kind === 'comms')!;
+  sim.world.sites[mast.id].owner = 0;
+  put(sim, head, city.sites.filter((s) => s.id !== mast.id).sort((a, b) => Math.hypot(a.x - mast.x, a.y - mast.y) - Math.hypot(b.x - mast.x, b.y - mast.y))[0].id);
+  run(sim, level + 1);
+  assert.equal(viewFor(sim, 0).intel[0].level, 0);
+  run(sim, level / wire.speed);
+  assert.equal(viewFor(sim, 0).intel[0].level, 1);
 });

@@ -13,7 +13,7 @@ export const SITE: Record<SiteKind, { name: string; about: string }> = {
   food: { name: 'Market', about: 'Vans collect food here.' },
   fuel: { name: 'Fuel station', about: 'Vans collect fuel here. Half price as a garage.' },
   metal: { name: 'Metalworks', about: 'Vans collect metal here. Half price as a workshop.' },
-  comms: { name: 'Telecom site', about: 'Shows you everybody who moves within 450 metres. Half price as a depot.' },
+  comms: { name: 'Telecom site', about: 'Shows you everybody who moves within 450 metres, and listens in on a rival’s Head there. Half price as a depot.' },
   police: { name: 'Police station', about: 'Guarded. Half price as barracks.' },
   museum: { name: 'Museum', about: 'Guarded.' },
   gov: { name: 'Government office', about: 'Guarded.' },
@@ -34,7 +34,7 @@ export const UNIT: Record<UnitKind, { name: string; many: string; about: string 
   rifles: { name: 'Rifles', many: 'Rifles', about: 'Take and hold buildings. Strong against breachers.' },
   breachers: { name: 'Breachers', many: 'Breachers', about: 'Strong against vehicles and people indoors. Cut bridges and links.' },
   armour: { name: 'Armoured car', many: 'Armoured cars', about: 'Fast, strong against people. Cannot take buildings.' },
-  agent: { name: 'Agent', many: 'Agents', about: 'Goes unseen. Gets past guards and skims rivals’ goods.' },
+  agent: { name: 'Agent', many: 'Agents', about: 'Goes unseen. Finds out rivals’ missions, gets past guards and skims goods.' },
   lieutenant: { name: 'Lieutenant', many: 'Lieutenants', about: 'Four more command points, and teams near them fight harder.' },
   head: { name: 'Head', many: 'Heads', about: 'Teams near the Head fight a third harder, and things are made faster where it is. Lose it and you are out.' },
   truck: { name: 'Truck', many: 'Trucks', about: 'Carries three squads, or the object of a heist.' },
@@ -54,7 +54,7 @@ export const MISSION: Record<MissionKind, { name: string; brief: string; steps: 
   extraction: {
     name: 'Extraction',
     brief: 'Somebody you need is hidden in one of three buildings. Find them and get them out of the city.',
-    steps: ['Search the marked buildings', 'Find the contact', 'Bring the contact to the station'],
+    steps: ['Search the marked buildings', 'Find the contact', 'Bring the contact to the station and hold it until the train leaves'],
   },
   heist: {
     name: 'Heist',
@@ -81,6 +81,16 @@ export const MISSION: Record<MissionKind, { name: string; brief: string; steps: 
     brief: 'Connect two buildings with your own track and prove that it works.',
     steps: ['Take both buildings', 'Build a track between them', 'Run loads along it'],
   },
+};
+
+/** How to get in the way of each mission, for somebody who has found out about it. */
+export const FOIL: Record<MissionKind, string> = {
+  extraction: 'Their contact has to leave by train: wait at the station with soldiers.',
+  heist: 'They need a truck, and breachers stop trucks. Get between the museum and the drop-off.',
+  data: 'Everything goes out through one telecom site. Hold it, and they are stuck.',
+  haul: 'Take the meeting place from them, or stop the vans on their way to it.',
+  relocation: 'Their Head must cross the river to the new house. Take the house, or cut the bridge.',
+  lifeline: 'Take one end of their track, or cut the track with breachers.',
 };
 
 export function siteName(city: City, id: number): string {
@@ -127,7 +137,10 @@ export function nextStep(view: View, city: City): Step {
   switch (m.kind) {
     case 'extraction':
       if (m.dropped >= 0) return { text: 'Pick up the contact', sites: [] };
-      if (m.stage === 2) return { text: `Bring the contact to ${name(m.sites[3])}`, sites: [m.sites[3]] };
+      if (m.stage === 2) {
+        const waiting = mine.some((t) => t.cargo > 0 && t.inside === m.sites[3]);
+        return { text: waiting ? `Hold ${name(m.sites[3])} until the train leaves: ${Math.max(0, Math.ceil(seconds(BALANCE, 'extraction', 'board') - m.have))} s` : `Bring the contact to ${name(m.sites[3])}`, sites: [m.sites[3]] };
+      }
       return { text: `Search the marked buildings: ${m.done.length} of 3 done`, sites: left };
     case 'heist':
       if (m.dropped >= 0) return { text: 'Pick up the object with a truck', sites: [] };
@@ -229,6 +242,13 @@ export function describe(e: GameEvent, view: View, city: City): News | null {
       return { text: e.player === view.me ? 'Your Head is gone' : `${who(e.player)} is out`, tone: e.player === view.me ? 'bad' : 'good', sound: 'lost', loud: true };
     case 'curfew':
       return { text: 'Curfew. Guards leave, every goal is public, and mission work counts double', tone: 'plain', sound: 'alarm', loud: true };
+    case 'intel': {
+      const about = view.intel.find((i) => i.player === e.player);
+      const text = e.level === 1 && about?.kind ? `${who(e.player)}’s mission: ${MISSION[about.kind].name.toLowerCase()}` : e.level === 2 ? `You know where ${who(e.player)}’s mission takes place` : `You can now follow ${who(e.player)}’s mission live`;
+      return { text, tone: 'good', sound: 'stage', at: about?.sites[0] === undefined ? undefined : site(about.sites[0]), loud: true };
+    }
+    case 'overheard':
+      return { text: `${['', 'Somebody has found out what your mission is', 'Somebody knows where your mission takes place', 'Somebody follows every step of your mission'][e.level]}. Look for an agent near your Head`, tone: 'bad', sound: 'alarm', loud: true };
     case 'ping':
       return { text: e.player === view.me ? 'Pointed out to everybody' : `${who(e.player)} points here`, tone: 'plain', sound: 'ping', at: e };
     case 'refused':

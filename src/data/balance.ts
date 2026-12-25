@@ -87,6 +87,9 @@ export const BALANCE = {
 
   sight: { near: 60, far: 170, site: 120, /** How far a telecom site hears, walls or not. */ comms: 450 },
 
+  /** Learning a rival's mission by getting close to their Head: seconds for each of three levels, and how far and how fast each way of listening works. */
+  intel: { level: 25, agent: { range: 110, speed: 1 }, wire: { range: 450, speed: 0.25 } },
+
   take: { neutral: 10, rival: 20, tap: 30 },
 
   convert: {
@@ -109,7 +112,7 @@ export const BALANCE = {
   links: {
     express: { metal: 6, seconds: 2, hp: 1, max: 3000, speed: 2.2 },
     tunnel: { metal: 45, seconds: 9, hp: 200, max: 750, speed: 14 },
-    track: { metal: 35, seconds: 7, hp: 150, max: 1800, speed: 40 },
+    track: { metal: 18, seconds: 7, hp: 150, max: 1800, speed: 40 },
     pontoon: { metal: 45, seconds: 8, hp: 260, max: 520, speed: 14 },
     /** Metal and seconds for the whole block, not per 100 metres. */
     block: { metal: 40, seconds: 14, hp: 220, max: 0, speed: 0 },
@@ -128,6 +131,8 @@ export const BALANCE = {
     effort: { extraction: 2.12, heist: 1.64, data: 2.19, haul: 0.85, relocation: 0.68, lifeline: 0.61 } as Record<MissionKind, number>,
     /** Seconds in each hiding place, and at the object with the truck. */
     search: 45,
+    /** At the station with the contact, until the train leaves. */
+    board: 45,
     load: 20,
     /** Seconds an agent needs in each archive, and the data to go out. */
     infiltrate: 75,

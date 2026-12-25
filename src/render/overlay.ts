@@ -95,7 +95,7 @@ export function markerAt(cam: Camera, d: Pick<Drawing, 'hills' | 'placed'>, city
 /** Whether a site is drawn as a full marker or only a dot at this zoom. */
 export const prominent = (cam: Camera, d: Pick<Drawing, 'view' | 'targets' | 'site' | 'choices'>, site: number): boolean => {
   const s = d.view.sites[site];
-  return cam.zoom > 0.3 || d.targets.includes(site) || d.site === site || (s.facility !== null) || (d.choices?.includes(site) ?? false);
+  return cam.zoom > 0.3 || d.targets.includes(site) || d.view.intel.some((i) => i.sites.includes(site)) || d.site === site || (s.facility !== null) || (d.choices?.includes(site) ?? false);
 };
 
 export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Camera, d: Drawing, now: number): void {
@@ -229,6 +229,15 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
       ctx.lineDashOffset = (now / 90) % 9;
       ctx.stroke();
       ctx.setLineDash([]);
+    }
+    // What we know of rivals' plans.
+    const plan = view.intel.find((o) => o.sites.includes(i));
+    if (plan && !choice) {
+      outline(ctx, shapeOf(plan.player), x, y, r + 8);
+      ctx.strokeStyle = colorOf(plan.player);
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+      icon(ctx, 'eye', x + r + 4, y - r - 2, 15, colorOf(plan.player));
     }
     if (s.taking > 0) ring(ctx, x, y, r + 3, s.taking, colorOf(s.taker));
     if (s.tapped) icon(ctx, 'agent', x + r, y + r - 2, 14, colorOf(view.me));

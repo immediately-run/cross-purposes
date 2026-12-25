@@ -27,7 +27,8 @@ Three rules carry it:
 - **R-1** Players start close enough to need the same banks, fuel stations and crossings, and their
   missions lead across each other's ground ([§3.3](#33-the-dealer)).
 - **R-2** Streets have capacity. Your convoy slows theirs, whether or not either of you meant it.
-- **R-3** Your mission is secret until its last stage. Then everyone is told *where*, never *what*.
+- **R-3** Your mission is secret until its last stage. Then everyone is told *where*, never *what*. Rivals who
+  want to know earlier have to spy on you ([§7.1](#71-finding-out-a-rivals-mission)).
 
 | | |
 |---|---|
@@ -163,7 +164,7 @@ public alarm of R-3.
 
 | Mission | Prepare | Act | Finish (alarm) |
 |---|---|---|---|
-| **Extraction** | Get a team to three guarded buildings near home | Search them; the person is in one | Escort them to a station across town |
+| **Extraction** | Get a team to three guarded buildings near home | Search them; the person is in one | Escort them to a station across town and hold it until the train leaves |
 | **Heist** | Get a truck | Clear the guards from a museum and load the object | Drive it to the drop, a marked building |
 | **Data theft** | Take a telecom site | Agents inside 2 of 3 guarded buildings copy the archives | Hold the telecom site while the data goes out |
 | **Haul** | Take the drop | Bring it 60% of a set amount of food, fuel or metal | Bring the rest |
@@ -346,6 +347,27 @@ proportion. The four bridges are where this will be felt.
 - **R-27** The host sends each player only what that player can see. Missions and hidden units never
   reach another player's browser.
 - Whoever is out, and everybody once the match is over, sees everything.
+- Everybody knows from the start where the others' headquarters are.
+
+### 7.1 Finding out a rival's mission
+
+The owner asked for a way to learn others' missions that is part of the game itself, not of one mission.
+
+- **R-45** Orders come from the Head, so whoever gets close to it listens in. There are two ways:
+  an **agent**, unseen, within 110 m of a rival's Head; or a **telecom site** held within 450 m of it, four
+  times slower. Each 25 seconds of an agent's listening uncovers one of three levels:
+
+| Level | You learn |
+|---|---|
+| What | the kind of mission, and how to get in its way |
+| Where | the places it still needs, marked on your map in the rival's colour |
+| How far | its stage and progress, live |
+
+- **R-46** What has been learned stays learned. At each level the rival is told that somebody listened, not who. They
+  can search the streets around their Head with soldiers, take the telecom site, or move the Head. This
+  is the other side of the Head's choice in [§5.1](#51-command).
+- The hidden person of an extraction stays hidden: not even their owner knows the building yet.
+- The eye next to the small map opens a dossier on every rival, with the next step towards learning more.
 
 ---
 
@@ -385,7 +407,7 @@ or go full screen. Held sideways, the bottom bar moves to the right-hand side.
 │ [mini]          [alerts] │  tap the small map for the city view
 ├──────────────────────────┤
 │ actions for the selection│  at most 5 buttons
-│ [T1] [T2] [T3] [T4] [+]  │  teams: tap to select, tap again to go there
+│ [T1] [Vans] [Crews] [Build]│  tap to select, tap again to go there
 └──────────────────────────┘
 ```
 
@@ -472,6 +494,7 @@ thumbs, not keyboards: 8, 15 and 40 orders a minute.
 | **B-9** Length | all games | median 20–24 min, 80% within 15–30, under 10% decided by R-9 |
 | **B-10** Killing the king isn't the main plan | share of 4-player games ended by elimination | under 20% |
 | **B-11** Holds across skill | B-1 to B-4 at each bot speed | same verdicts |
+| **B-13** Spying pays | restricted play: infiltrators who may not listen in, against infiltrators who may | the restricted side wins 30–50% |
 | **B-12** Thumb speed isn't decisive | the same bot at 40 against 15 orders a minute | the faster one wins at most 60% |
 
 **Sample size.** To know a 25% win rate to ±2 points with 95% confidence takes 1,800 appearances. For

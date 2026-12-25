@@ -3,7 +3,7 @@ import type { Facility, LinkKind, MissionKind, SiteKind, UnitKind } from '../sim
 
 export type IconName = SiteKind | Facility | UnitKind | LinkKind | MissionKind
   | 'stop' | 'quiet' | 'engage' | 'split' | 'merge' | 'build' | 'close' | 'undo' | 'more' | 'cut' | 'repair' | 'route'
-  | 'target' | 'sound' | 'mute' | 'help' | 'person' | 'object' | 'check' | 'layers' | 'command';
+  | 'target' | 'sound' | 'mute' | 'help' | 'person' | 'object' | 'check' | 'layers' | 'command' | 'eye';
 
 export const ICONS: Record<IconName, string> = {
   money: 'M3 9l9-6 9 6M4 9h16M6 10v8M10 10v8M14 10v8M18 10v8M3 20h18',
@@ -61,6 +61,7 @@ export const ICONS: Record<IconName, string> = {
   person: 'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21a8 8 0 0 1 16 0',
   object: 'M12 3l8 6-8 12L4 9zM4 9h16',
   check: 'M4 12l6 6L20 6',
+  eye: 'M2 12c3-5 6.500-7 10-7s7 2 10 7c-3 5-6.500 7-10 7s-7-2-10-7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
   layers: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',
   command: 'M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4M7 17a7 7 0 0 1 0-10M17 17a7 7 0 0 0 0-10',
 };

@@ -1,9 +1,10 @@
 // What one player may know. Bots decide from this, the screen draws it, and it is all that ever
 // leaves the host for another phone: nothing in here is a secret from its player.
 import { vanLimit } from './commands.ts';
+import { levelOf, placesOf, type Level } from './intel.ts';
 import { hotSite } from './missions.ts';
 import { calmFor, commandLimit, commandUsed, underground, type Sim } from './sim.ts';
-import { NEUTRAL, type Facility, type Goods, type Job, type LinkKind, type Mission, type Order, type PoolUnit, type Production, type Route, type Stance, type TeamUnit } from './types.ts';
+import { NEUTRAL, type Facility, type Goods, type Job, type LinkKind, type Mission, type MissionKind, type Order, type PoolUnit, type Production, type Route, type Stance, type TeamUnit } from './types.ts';
 
 export interface TeamView {
   id: number;
@@ -67,6 +68,18 @@ export interface OwnWorker {
   lift: number;
 }
 
+/** What is known of a rival's mission; everything not found out yet is empty. */
+export interface Intel {
+  player: number;
+  level: Level;
+  /** How much of the next level is done, 0 to 1. */
+  part: number;
+  kind: MissionKind | null;
+  sites: number[];
+  stage: number;
+  progress: number;
+}
+
 /** Our own teams have more to tell. */
 export interface OwnTeam {
   id: number;
@@ -100,6 +113,8 @@ export interface View {
   routes: Route[];
   /** Last stages everybody has been told about. */
   alarms: Array<{ player: number; site: number }>;
+  /** What we have found out about each rival's mission. */
+  intel: Intel[];
   /** For the results, once the match is over. */
   missions: Mission[] | null;
 }
@@ -159,6 +174,16 @@ export function viewFor(sim: Sim, me: number): View {
     })),
     routes: world.routes.filter((r) => r.owner === me),
     alarms: world.players.flatMap((p, i) => (p.out < 0 && (p.mission.stage === 2 || curfew) ? [{ player: i, site: hotSite(p.mission) }] : [])),
+    intel: world.players.flatMap((p, i): Intel[] => {
+      if (i === me || p.out >= 0) return [];
+      const level = watching ? 3 : levelOf(sim, player.heard[i]);
+      const { mission } = p;
+      return [{
+        player: i, level, part: level === 3 ? 0 : Math.floor(((player.heard[i] / bal.intel.level) % 1) * 10) / 10,
+        kind: level >= 1 ? mission.kind : null, sites: level >= 2 ? placesOf(mission) : [],
+        stage: level >= 3 ? mission.stage : 0, progress: level >= 3 ? Math.round(mission.progress * 50) / 50 : 0,
+      }];
+    }),
     missions: world.over ? world.players.map((p) => p.mission) : null,
   };
 }

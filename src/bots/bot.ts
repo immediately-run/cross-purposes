@@ -1,7 +1,7 @@
 // A player made of rules. It sees what a person in its place would see and gives the same orders,
 // a few a minute. The styles differ in what they care about, not in what they are allowed.
 import { BALANCE, TEAM_LIMIT, TEAM_SIZE, type Balance } from '../data/balance.ts';
-import { distance, type City, type SiteDef } from '../sim/city.ts';
+import { distance, lookout, type City, type SiteDef } from '../sim/city.ts';
 import { onFoot } from '../sim/sim.ts';
 import { NEUTRAL, type Command, type Facility, type Goods, type Resource, type TeamUnit, type UnitKind } from '../sim/types.ts';
 import type { OwnTeam, TeamView, View } from '../sim/view.ts';
@@ -40,6 +40,8 @@ export interface Ban {
   units?: UnitKind[];
   links?: boolean;
   vans?: boolean;
+  /** Never listens in on anybody. */
+  spying?: boolean;
   /** Ignores rivals it sees and alarms it hears. */
   blind?: boolean;
 }
@@ -519,7 +521,7 @@ class Mind {
     const carrier = this.mine.find((t) => t.cargo > 0);
     if (carrier && (m.kind === 'extraction' || m.kind === 'heist')) {
       const goal = m.kind === 'extraction' ? m.sites[3] : m.sites[1];
-      this.go(6, carrier, goal);
+      if (carrier.inside !== goal) this.go(6, carrier, goal);
       // Others clear the way.
       send(goal, urge * 0.8, (t) => this.fighters(t) && t.id !== carrier.id);
       return;
@@ -586,7 +588,7 @@ class Mind {
         const [a, b] = m.sites;
         hold(a, urge * 1.8);
         hold(b, urge * 1.8);
-        const metal = (bal.links.track.metal * distance(this.at(a).x, this.at(a).y, this.at(b).x, this.at(b).y) * 1.2) / 100;
+        const metal = (bal.links.track.metal * distance(this.at(a).x, this.at(a).y, this.at(b).x, this.at(b).y) * 1.4) / 100;
         if (m.stage === 1 && own(a) && own(b) && v.goods.metal >= metal && !v.jobs.some((j) => j.link === 'track' || j.link === 'tunnel')) {
           this.want(3, { t: 'link', kind: 'track', a: city.sites[a].node, b: city.sites[b].node });
         }
@@ -681,9 +683,46 @@ class Mind {
 
   // ---- rivals
 
+  /** Where rivals are about to win, or will be: the public alarms, and what we found out ourselves. */
+  private hot(): Array<{ player: number; site: number; weight: number }> {
+    const { v } = this;
+    const list = v.alarms.filter((a) => a.player !== v.me).map((a) => ({ ...a, weight: 1 }));
+    if (this.bot.ban.spying || this.bot.ban.blind) return list;
+    for (const i of v.intel) {
+      if (i.sites.length === 0 || list.some((a) => a.player === i.player)) continue;
+      // Their places near the end of the list are the ones they cannot do without.
+      const site = i.kind === 'extraction' || i.kind === 'data' ? i.sites[i.sites.length - 1] : i.sites[0];
+      list.push({ player: i.player, site, weight: i.level === 3 ? 0.2 + i.progress * 0.8 : 0.35 });
+    }
+    return list;
+  }
+
+  /** Send agents to listen near the Heads of rivals. */
+  private spy(): void {
+    const { v, city, taste } = this;
+    if (this.bot.ban.spying || this.missionNeedsAgents()) return;
+    for (const i of v.intel) {
+      if (i.level === 3) continue;
+      const base = v.sites.findIndex((s) => s.owner === i.player && s.facility === 'hq');
+      const seen = v.teams.find((t) => t.owner === i.player && t.kinds.includes('head'));
+      const at = seen ?? (base >= 0 ? this.at(base) : null);
+      if (!at) continue;
+      const post = lookout(city, at.x, at.y);
+      for (const t of this.mine) {
+        if (!this.agents(t)) continue;
+        const o = t.own.orders[0];
+        if (o?.t === 'go' && o.node === post) continue;
+        // Whoever is listening already stays until it is done.
+        if (this.mine.some((x) => this.agents(x) && distance(x.x, x.y, at.x, at.y) < this.bal.intel.agent.range) || !this.idle(t, 90)) continue;
+        this.want((0.9 + taste.spoil) / (1 + distance(t.x, t.y, at.x, at.y) / 2500), { t: 'go', team: t.id, node: post, site: -1 }, t.id);
+      }
+    }
+  }
+
   private contest(): void {
     const { v, bal, taste } = this;
     const army = this.mine.reduce((sum, t) => sum + (this.fighters(t) ? strength(bal, t) : 0), 0);
+    const hot = this.hot();
     const bold = Math.min(1.3, army / taste.army) + (this.time > bal.clock.curfew ? 0.4 : 0);
     for (const t of this.mine) {
       if (!this.fighters(t) || t.cargo > 0) continue;
@@ -691,11 +730,10 @@ class Mind {
       const free = this.idle(t);
       if (this.idle(t, 45)) {
         // Somebody is about to win: be there.
-        for (const { player, site } of v.alarms) {
-          if (player === v.me) continue;
+        for (const { site, weight } of hot) {
           const at = this.at(site);
           const d = distance(t.x, t.y, at.x, at.y);
-          if (t.inside !== site) this.go((taste.spoil * 2.2) / (1 + d / 1600) - this.danger(at.x, at.y, 200) / (mine * 6 + 1), t, site);
+          if (t.inside !== site) this.go((taste.spoil * 2.2 * weight) / (1 + d / 1600) - this.danger(at.x, at.y, 200) / (mine * 6 + 1), t, site);
         }
       }
       if (free) {
@@ -733,6 +771,7 @@ class Mind {
         this.go((known.facility === 'hq' || known.facility === 'depot' ? 1.2 : s.kind in v.goods ? 0.7 : 0) / (1 + d / 1200), t, s.id);
       }
     }
+    this.spy();
     this.cutOff();
   }
 

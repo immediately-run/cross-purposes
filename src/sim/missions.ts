@@ -26,7 +26,7 @@ export function hotSite(m: Mission): number {
 }
 
 /** Seconds a mission's work takes, by how much of it there is to do. */
-export const seconds = (bal: Balance, kind: MissionKind, what: 'search' | 'load' | 'transmit' | 'settle'): number =>
+export const seconds = (bal: Balance, kind: MissionKind, what: 'search' | 'board' | 'load' | 'transmit' | 'settle'): number =>
   Math.round(bal.missions[what] * bal.missions.effort[kind]);
 
 function raise(sim: Sim, player: number, stage: 1 | 2): void {
@@ -93,8 +93,11 @@ export function stepMissions(sim: Sim): void {
           t.fought = world.tick;
           raise(sim, p, 2);
         }
-        finished = delivered(m.sites[3]);
-        m.progress = m.stage === 2 ? 0.55 + 0.4 * nearness(sim, p, m.sites[3], m.secret) : 0.15 * m.done.length;
+        // The train does not leave at once: they have to hold out at the station.
+        const wait = seconds(bal, 'extraction', 'board');
+        if (m.stage === 2) m.have = Math.max(0, m.have + (delivered(m.sites[3]) ? STEP * rush(sim) : -STEP / 2));
+        finished = m.stage === 2 && m.have >= wait;
+        m.progress = m.stage === 2 ? 0.55 + 0.25 * nearness(sim, p, m.sites[3], m.secret) + (0.19 * m.have) / wait : 0.15 * m.done.length;
         break;
       }
       case 'heist': {

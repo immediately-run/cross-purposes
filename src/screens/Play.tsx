@@ -23,6 +23,7 @@ import Minimap from '../ui/Minimap.tsx';
 import MissionSheet from '../ui/MissionSheet.tsx';
 import Results from '../ui/Results.tsx';
 import { plan } from '../ui/shadow.ts';
+import RivalsSheet from '../ui/RivalsSheet.tsx';
 import SiteSheet from '../ui/SiteSheet.tsx';
 import TeamBar from '../ui/TeamBar.tsx';
 import TeamPanel from '../ui/TeamPanel.tsx';
@@ -48,7 +49,7 @@ type Mode =
   /** Wreck a bridge or link; asks once more, because it cannot be taken back. */
   | { t: 'cut'; team: number; bridge: number; edge: number };
 
-type Sheet = 'mission' | 'build' | 'menu' | 'help' | 'site';
+type Sheet = 'mission' | 'rivals' | 'build' | 'menu' | 'help' | 'site';
 
 const NEWS_MS = 5200;
 
@@ -463,6 +464,9 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
                 Undo
               </button>
             )}
+            {!sheet && !out && view.intel.length > 0 && <button type="button" className="round" aria-label="Rivals and their missions" onClick={() => { setMode(null); setSheet('rivals'); }}>
+              <Icon name="eye" />
+            </button>}
             {!sheet && <button type="button" className="round" aria-label="Zoom to the whole city and back" onClick={() => stage.current?.toggleZoom()}>
               <Icon name="layers" />
             </button>}
@@ -472,6 +476,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
         {advice && begun && !sheet && !mode && !chosen && !staff && !out && !view.over && <Coach advice={advice} onShow={show} onDo={doIt} onHide={() => setAdvised(false)} />}
 
         {sheet === 'mission' && <MissionSheet view={view} city={city} step={step} first={!begun} send={send} onShow={(s) => { lookAt(s); setBegun(true); setSheet(null); }} onClose={close} advised={advised} onAdvice={() => { setAdvised(!advised); setSheet(null); }} />}
+        {sheet === 'rivals' && <RivalsSheet view={view} city={city} send={send} onClose={close} onShow={(s) => { setSheet(null); lookAt(s); setPoint({ x: city.sites[s].x, y: city.sites[s].y, team: -1, until: performance.now() + 7000 }); }} />}
         {sheet === 'build' && <BuildSheet view={view} city={city} tab={tab} onTab={setTab} onFacility={chooseFor} send={send} onClose={close} onKind={(kind) => { setMode({ t: 'link', kind, from: -1, to: -1 }); setSheet(null); setTeam(-1); }} />}
         {sheet === 'site' && site >= 0 && (
           <SiteSheet key={site} view={view} city={city} site={site} step={step} send={(c) => { send(c); if (c.t === 'go') { setTeam(c.team); close(); } }} onClose={close} onDepot={() => { setMode({ t: 'depot', site }); setSheet(null); }} />

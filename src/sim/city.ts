@@ -217,3 +217,14 @@ export function nearestNode(city: City, x: number, y: number): number {
   }
   return best;
 }
+
+/** A corner to listen from: close to a place, but not right in front of it. */
+export function lookout(city: City, x: number, y: number): number {
+  let best = 0;
+  let least = Infinity;
+  city.nodes.forEach((n, i) => {
+    const off = Math.abs(distance(n.x, n.y, x, y) - 80);
+    if (off < least) [best, least] = [i, off];
+  });
+  return best;
+}

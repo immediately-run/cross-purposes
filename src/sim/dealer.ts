@@ -16,7 +16,7 @@ function emptyWorld(city: City, seed: number, names: string[], bal: Balance): Wo
   return {
     seed, rng: seed | 0, tick: 0, over: false, winners: [], how: null, nextId: 1,
     players: names.map((name) => ({
-      name, out: -1, goods: { ...bal.start.goods }, delivered: 0,
+      name, out: -1, goods: { ...bal.start.goods }, delivered: 0, heard: names.map(() => 0),
       seen: city.sites.map(() => [NEUTRAL, null] as [number, null]),
       mission: { kind: 'haul', stage: 0, progress: 0, sites: [], secret: -1, done: [], need: 0, have: 0, res: 'metal', dropped: -1 },
     })),
@@ -60,6 +60,8 @@ export function deal(city: City, bal: Balance, seed: number, names: string[], fi
     for (let i = 0; i < bal.start.crews; i++) newWorker(sim, p, node, 'crew');
     for (let i = 0; i < bal.start.vans; i++) newWorker(sim, p, node, 'van');
   });
+  // Where the others live is no secret.
+  for (const player of world.players) homes.forEach((site, p) => (player.seen[site] = [p, 'hq']));
   dealGuards(sim, homes);
   refreshNetwork(sim);
   stepLead(sim);

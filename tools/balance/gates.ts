@@ -82,9 +82,9 @@ async function styles(count: number): Promise<void> {
 
 async function limits(count: number): Promise<void> {
   const style = (i: number): Style => STYLES[i % 6];
-  const without = async (gate: string, name: string, ban: Ban, low: number, high: number, kinds?: MissionKind[]) => {
+  const without = async (gate: string, name: string, ban: Ban, low: number, high: number, kinds?: MissionKind[], as?: Style) => {
     if (only && !only.split(',').some((o) => name.includes(o))) return;
-    const w = await duels(count, (i) => ({ style: style(i), ban }), (i) => ({ style: style(i) }), kinds);
+    const w = await duels(count, (i) => ({ style: as ?? style(i), ban }), (i) => ({ style: as ?? style(i) }), kinds);
     say(gate, within(w, low, high), `without ${name}: wins ${pct(w)} (${about(w, count)}), wanted ${pct(low)} to ${pct(high)}`);
   };
   const free = MISSIONS.filter((k) => k !== 'data');
@@ -93,6 +93,7 @@ async function limits(count: number): Promise<void> {
   await without('B-4', 'agents', { units: ['agent'] }, 0.3, 0.47, free);
   await without('B-4', 'lieutenants', { units: ['lieutenant'] }, 0.3, 0.47);
   await without('B-5', 'building or cutting', { links: true }, 0.3, 0.47);
+  await without('B-13', 'spying (infiltrators)', { spying: true }, 0.3, 0.5, free, 'infiltrator');
   await without('B-7', 'looking at rivals', { blind: true }, 0, 0.4);
   if (only && !only.includes('orders')) return;
   const fast = await duels(count, (i) => ({ style: style(i), pace: 40 }), (i) => ({ style: style(i), pace: 15 }));
