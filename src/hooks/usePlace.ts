@@ -22,17 +22,17 @@ export function usePlace(): { path: string; inviteUrl: (code: string) => string;
     [outerHref, navigationState],
   );
 
-  /** Put a match into the address, so that a phone which reloads the page finds it again. */
+  /** Put a match into the address (the host wants it whole), so that a phone which reloads the page finds it again. */
   const goTo = useCallback(
     (code: string) => {
       try {
-        if (navigationState) navigate(`/j/${code}`, { replace: true });
+        if (navigationState) navigate(inviteUrl(code), { replace: true });
         else window.history.replaceState(null, '', `/j/${code}`);
       } catch {
         // Only the way back after a reload is lost.
       }
     },
-    [navigationState],
+    [navigationState, inviteUrl],
   );
   return { path, inviteUrl, goTo };
 }

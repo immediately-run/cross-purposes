@@ -48,6 +48,8 @@ On a computer the wheel zooms, the right button gives orders, 1 to 6 pick a team
 
 - There is no TURN server. Two phones on networks that forbid direct connections (some mobile and
   company networks) cannot play together; the same Wi-Fi usually solves it.
+- The page may not keep the screen awake on immediately.run, so a phone that nobody touches can lock. Its
+  player gets the seat back on return; the match goes on without a host who stays away.
 - Needs WebGL 2, which every current phone browser has.
 
 ## Develop
