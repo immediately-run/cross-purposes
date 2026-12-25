@@ -5,7 +5,7 @@ import { distance } from './city.ts';
 import { findWay } from './network.ts';
 import { haulFor } from './missions.ts';
 import { alive, canPay, commandLimit, commandUsed, edgeOf, pay, RATE, scaled, teamById, tell, type Sim } from './sim.ts';
-import { fits, isResource, newTeam } from './step.ts';
+import { fits, isResource, newTeam } from './make.ts';
 import type { Command, Facility, Goods, Job, Link, LinkKind, Order, Refusal, Resource, Team } from './types.ts';
 
 const ORDER_LIMIT = 4;

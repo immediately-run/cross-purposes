@@ -116,7 +116,7 @@ export const BALANCE = {
 
   missions: {
     /** Scales the work of each mission until all take the same time; fitted by simulation. */
-    effort: { extraction: 2.05, heist: 1.37, data: 2.3, haul: 1.36, relocation: 0.74, lifeline: 1.2 } as Record<MissionKind, number>,
+    effort: { extraction: 2.11, heist: 1.36, data: 2.47, haul: 1.52, relocation: 0.72, lifeline: 1.17 } as Record<MissionKind, number>,
     /** Seconds in each hiding place, and at the object with the truck. */
     search: 45,
     load: 20,

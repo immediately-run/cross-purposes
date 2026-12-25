@@ -3,7 +3,7 @@ import type { Balance } from '../data/balance.ts';
 import { distance, type City } from './city.ts';
 import { findWay } from './network.ts';
 import { createSim, random, refreshNetwork, RESOURCES, type Sim } from './sim.ts';
-import { newTeam, newWorker } from './step.ts';
+import { newTeam, newWorker } from './make.ts';
 import { stepCommand, stepSight } from './sight.ts';
 import { NEUTRAL, type Mission, type MissionKind, type World } from './types.ts';
 

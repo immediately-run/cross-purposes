@@ -2,12 +2,13 @@
 import { TEAM_LIMIT, TEAM_SIZE } from '../data/balance.ts';
 import { distance } from './city.ts';
 import { apply } from './commands.ts';
+import { fits, isResource, newTeam, newWorker } from './make.ts';
 import { canHit, soldiers, stepCombat } from './combat.ts';
 import { deliver, haulFor, stepEnd, stepMissions } from './missions.ts';
 import { advance, ahead, findWay, headFor, teamSpeed, travelOf } from './network.ts';
 import { stepCommand, stepSight } from './sight.ts';
 import { calmFor, onFoot, pay, refreshNetwork, STEP, tell, undercover, type Sim } from './sim.ts';
-import { NEUTRAL, type Job, type Member, type Resource, type Route, type Site, type Team, type TeamUnit, type UnitKind, type Worker } from './types.ts';
+import { NEUTRAL, type Job, type Member, type type Route, type Site, type Team, type TeamUnit, type UnitKind, type Worker } from './types.ts';
 
 const HALF = 5;
 
@@ -48,9 +49,6 @@ export function countLoad(sim: Sim): void {
 
 /** Metres between two teams that become one. */
 const JOIN_WITHIN = 60;
-export const fits = (t: Team, into: Team): boolean =>
-  into !== t && into.owner === t.owner && into.members.length + t.members.length <= TEAM_SIZE && !(into.cargo && t.cargo);
-
 function stepTeam(sim: Sim, t: Team): void {
   const { world, city } = sim;
   const order = t.orders[0];
@@ -250,8 +248,6 @@ function take(sim: Sim, i: number, by: number): void {
   }
 }
 
-export const isResource = (kind: string): kind is Resource => kind === 'money' || kind === 'food' || kind === 'fuel' || kind === 'metal';
-
 export function nearestDepot(sim: Sim, player: number, site: number): number {
   const { world, city } = sim;
   let best = -1;
@@ -266,27 +262,6 @@ export function nearestDepot(sim: Sim, player: number, site: number): number {
   });
   return best;
 }
-
-export function newTeam(sim: Sim, owner: number, node: number, members: Member[]): Team {
-  const { x, y } = sim.city.nodes[node];
-  const quiet = members.every((m) => m.kind === 'agent') || members.some((m) => m.kind === 'head');
-  const team: Team = {
-    id: sim.world.nextId++, owner, x, y, node, edge: -1, along: 0, path: [], members, stance: quiet ? 'quiet' : 'engage',
-    orders: [], inside: -1, work: 0, cargo: null, fought: -1, linked: true,
-  };
-  sim.world.teams.push(team);
-  return team;
-}
-
-export const newWorker = (sim: Sim, owner: number, node: number, kind: 'crew' | 'van'): Worker => {
-  const { x, y } = sim.city.nodes[node];
-  const w: Worker = {
-    id: sim.world.nextId++, owner, x, y, node, edge: -1, along: 0, path: [], kind, hp: sim.bal.units[kind].hp,
-    state: 'idle', task: -1, timer: 0, load: 0, res: 'money',
-  };
-  sim.world.workers.push(w);
-  return w;
-};
 
 /** What goes together without being asked: agents, trucks and the Head keep to themselves. */
 const trade = (kind: UnitKind): string => (kind === 'agent' || kind === 'truck' || kind === 'head' ? kind : 'army');

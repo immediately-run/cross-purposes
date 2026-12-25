@@ -5,7 +5,7 @@ import { BALANCE, TEAM_SIZE } from '../../src/data/balance.ts';
 import { stepCombat } from '../../src/sim/combat.ts';
 import { deal } from '../../src/sim/dealer.ts';
 import { stepSight } from '../../src/sim/sight.ts';
-import { newTeam } from '../../src/sim/step.ts';
+import { newTeam } from '../../src/sim/make.ts';
 import type { Goods, TeamUnit } from '../../src/sim/types.ts';
 import { budapest } from './play.ts';
 

@@ -4,7 +4,7 @@ import { BALANCE } from '../src/data/balance.ts';
 import { command } from '../src/sim/commands.ts';
 import { findWay } from '../src/sim/network.ts';
 import { refreshNetwork } from '../src/sim/sim.ts';
-import { newTeam } from '../src/sim/step.ts';
+import { newTeam } from '../src/sim/make.ts';
 import { NEUTRAL, type Command } from '../src/sim/types.ts';
 import { viewFor } from '../src/sim/view.ts';
 import { city, match, put, run, teamOf } from './helpers.ts';

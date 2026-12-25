@@ -22,7 +22,8 @@ together with the rules.
 1. `src/platform.tsx` is the entry on immediately.run; `src/main.tsx` is only for `vite dev`. Global CSS
    is imported in `App.tsx`.
 2. A file that exports a component exports nothing else, and has one component.
-3. No `localStorage`, `sessionStorage` or `indexedDB`: reading them throws. No Node APIs, no
+3. Modules never import each other in a circle: Vite accepts it, immediately.run refuses to start
+   (`test/imports.test.ts`). No `localStorage`, `sessionStorage` or `indexedDB`: reading them throws. No Node APIs, no
    `import.meta.url`, no module workers.
 4. The platform's own button lies over the top right corner: keep the first 32 px of an upright phone free.
 5. "© OpenStreetMap contributors" stays visible on the map and linked to
