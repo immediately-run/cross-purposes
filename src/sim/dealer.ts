@@ -126,22 +126,22 @@ function dealMission(sim: Sim, kind: MissionKind, homes: number[], p: number, us
   const res = () => pick(['food', 'fuel', 'metal'] as const);
   switch (kind) {
     case 'extraction': {
-      const a = near(home.id, 1100 * effort, ['hotel', 'gov', 'museum', 'police']);
+      const a = near(home.id, 1100, ['hotel', 'gov', 'museum', 'police']);
       const b = near(a, 700, ['hotel', 'gov', 'museum', 'police'], [a]);
       const c = near(b, 700, ['hotel', 'gov', 'museum', 'police'], [a, b]);
-      const exit = near(b, 1600 * effort, ['station'], [a, b, c]);
+      const exit = near(b, 2500, ['station'], [a, b, c]);
       return { ...m, sites: [a, b, c, exit], secret: 0, need: 3 };
     }
     case 'heist': {
-      const from = near(home.id, 1500 * effort, ['museum']);
-      const to = near(from, 1700 * effort, ['hotel', 'station', 'comms'], [from]);
+      const from = near(home.id, 1200, ['museum']);
+      const to = near(from, 1500 * effort, ['hotel', 'station', 'comms'], [from]);
       return { ...m, sites: [from, to] };
     }
     case 'data': {
-      const a = near(home.id, 1000 * effort, ['gov']);
+      const a = near(home.id, 1000, ['gov']);
       const b = near(a, 800, ['gov', 'museum'], [a]);
       const c = near(b, 800, ['gov', 'museum'], [a, b]);
-      return { ...m, sites: [a, b, c, near(home.id, 900 * effort, ['comms'], [a, b, c])], need: bal.take.infiltrate };
+      return { ...m, sites: [a, b, c, near(home.id, 900, ['comms'], [a, b, c])], need: Math.round(bal.missions.infiltrate * effort) };
     }
     case 'haul':
       return { ...m, sites: [near(home.id, 1300, [])], need: Math.round((bal.missions.haulGoods * effort) / bal.economy.vanLoad) * bal.economy.vanLoad, res: res() };

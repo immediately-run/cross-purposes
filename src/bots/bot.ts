@@ -109,6 +109,8 @@ class Mind {
   private readonly owned: SiteDef[];
   private readonly home: { x: number; y: number };
   private readonly time: number;
+  /** The team that waits at home until it is strong enough for what the mission asks. */
+  private host = -1;
   /** Goods put aside for what the mission cannot do without. */
   private reserve: Goods = { money: 0, food: 0, fuel: 0, metal: 0 };
 
@@ -131,6 +133,7 @@ class Mind {
 
   think(): Option[] {
     this.save();
+    this.muster();
     this.economy();
     this.produce();
     this.convert();
@@ -158,6 +161,21 @@ class Mind {
       const o = t.own.orders[0];
       return t !== not && (o ? o.t === 'go' && o.site === site : t.inside === site) ? n + Math.max(0.1, strength(this.bal, t)) : n;
     }, 0);
+  }
+
+  private muster(): void {
+    const { v } = this;
+    if (this.time < 100 || this.power() === 0) return;
+    const teams = this.mine.filter((t) => this.fighters(t) && this.takes(t) && t.kinds.length < TEAM_SIZE);
+    const strong = this.mine.some((t) => this.fighters(t) && strength(this.bal, t) >= this.power());
+    if (strong || teams.length === 0) return;
+    const home = this.owned.find((s) => v.sites[s.id].facility === 'barracks')?.id ?? this.hq();
+    if (home < 0) return;
+    const at = this.at(home);
+    const pull = (t: TeamView) => strength(this.bal, t) - distance(t.x, t.y, at.x, at.y) / 2500 + (t.inside === home ? 1 : 0);
+    const host = teams.sort((a, b) => pull(b) - pull(a))[0];
+    this.host = host.id;
+    if (host.inside !== home && this.idle(host)) this.go(2.6, host, home);
   }
 
   private save(): void {
@@ -244,7 +262,7 @@ class Mind {
     const first = this.mine.find((t) => this.fighters(t) && t.kinds.length > 1);
     if (this.time < 60 && first && this.mine.length < 5) this.want(3, { t: 'split', team: first.id, members: [0] });
     for (const t of this.mine) {
-      if (!this.takes(t) || !this.idle(t) || (this.agents(t) && this.missionNeedsAgents())) continue;
+      if (t.id === this.host || !this.takes(t) || !this.idle(t) || (this.agents(t) && this.missionNeedsAgents())) continue;
       for (const s of city.sites) {
         const known = v.sites[s.id];
         if (known.owner !== NEUTRAL || !goods.includes(s.kind as Resource)) continue;
@@ -316,7 +334,7 @@ class Mind {
     if (weak || crowded) {
       for (const a of this.mine) {
         for (const b of this.mine) {
-          if (a.id >= b.id || !this.fighters(a) || !this.fighters(b) || a.kinds.length + b.kinds.length > 6 || !this.idle(b)) continue;
+          if (a === b || (this.host >= 0 ? a.id !== this.host : a.id >= b.id) || !this.fighters(a) || !this.fighters(b) || a.kinds.length + b.kinds.length > 6 || !this.idle(b)) continue;
           // Nobody runs after a team that is walking away.
           if (a.own.orders.length > 0 && a.inside < 0) continue;
           if (a.kinds.includes('armour') !== b.kinds.includes('armour')) continue;

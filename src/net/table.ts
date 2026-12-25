@@ -7,7 +7,7 @@ import { command } from '../sim/commands.ts';
 import { deal } from '../sim/dealer.ts';
 import { createSim, RATE, STEP, type Sim } from '../sim/sim.ts';
 import { stepCommand, stepSight } from '../sim/sight.ts';
-import { step } from '../sim/step.ts';
+import { countLoad, step } from '../sim/step.ts';
 import type { Command, GameEvent, MissionKind, World } from '../sim/types.ts';
 import { viewFor, type View } from '../sim/view.ts';
 
@@ -61,6 +61,7 @@ export class Table {
 
   static restore(city: City, { world, chairs, roll }: Checkpoint): Table {
     const sim = createSim(city, BALANCE, world);
+    countLoad(sim);
     stepCommand(sim);
     stepSight(sim);
     return new Table(sim, chairs, roll);
@@ -73,7 +74,7 @@ export class Table {
   /** Let this much time pass. */
   advance(seconds: number): void {
     this.spare = Math.min(1, this.spare + seconds);
-    while (this.spare >= STEP) {
+    while (this.spare > STEP - 1e-6) {
       this.spare -= STEP;
       this.tick();
     }

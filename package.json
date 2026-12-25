@@ -11,7 +11,8 @@
     "build": "tsc -b && vite build",
     "lint": "eslint . --max-warnings 0",
     "preview": "vite preview",
-    "test": "node --test 'test/*.test.ts'"
+    "test": "node --test 'test/*.test.ts'",
+    "balance": "node tools/balance/stages.ts 180"
   },
   "dependencies": {
     "@immediately-run/sdk": "0.99.1",

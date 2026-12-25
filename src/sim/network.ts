@@ -24,7 +24,9 @@ export function teamSpeed(sim: Sim, team: Team): number {
       if (m.kind === 'truck') seats += TRUCK_SEATS;
     }
   }
-  if (team.cargo?.kind === 'object') drive *= 0.75;
+  // Whatever a team brings along slows it down.
+  if (team.cargo?.kind === 'object') drive *= sim.bal.missions.carrying;
+  if (team.cargo?.kind === 'person') walk *= sim.bal.missions.carrying;
   return people > seats ? Math.min(walk, drive) : drive === Infinity ? walk : drive;
 }
 

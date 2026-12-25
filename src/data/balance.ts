@@ -79,7 +79,7 @@ export const BALANCE = {
 
   sight: { near: 60, far: 170, site: 120 },
 
-  take: { neutral: 10, rival: 20, tap: 30, search: 10, infiltrate: 45, load: 15 },
+  take: { neutral: 10, rival: 20, tap: 30 },
 
   convert: {
     depot: { cost: goods(60, 0, 0, 40), time: 22, cheapIn: ['station', 'comms'] },
@@ -116,13 +116,21 @@ export const BALANCE = {
 
   missions: {
     /** Scales the work of each mission until all take the same time; fitted by simulation. */
-    effort: { extraction: 1, heist: 1, data: 1, haul: 1, relocation: 1, lifeline: 1 } as Record<MissionKind, number>,
-    haulGoods: 1000,
-    relocationLoads: 6,
-    lifelineLoads: 8,
-    transmit: 90,
+    effort: { extraction: 1.4, heist: 1.05, data: 1.75, haul: 1.2, relocation: 0.88, lifeline: 1.05 } as Record<MissionKind, number>,
+    /** Seconds in each hiding place, and at the object with the truck. */
+    search: 45,
+    load: 20,
+    /** Seconds an agent needs in each archive, and the data to go out. */
+    infiltrate: 75,
+    transmit: 210,
+    /** Speed of a team with the person or object. */
+    carrying: 0.75,
+    haulGoods: 1100,
+    relocationLoads: 8,
+    /** Seconds the Head must stay in the new headquarters. */
     settle: 60,
-    guards: { extraction: 2, heist: 3, data: 2 } as Partial<Record<MissionKind, number>>,
+    lifelineLoads: 20,
+    guards: { extraction: 3, heist: 3, data: 2 } as Partial<Record<MissionKind, number>>,
   },
 
   /** Seconds. */

@@ -1,5 +1,6 @@
 // Everything the game says in words.
 import { BALANCE } from '../data/balance.ts';
+import { seconds } from '../sim/missions.ts';
 import type { City } from '../sim/city.ts';
 import { NEUTRAL, type Facility, type GameEvent, type Goods, type LinkKind, type Mission, type MissionKind, type Refusal, type Resource, type SiteKind, type UnitKind } from '../sim/types.ts';
 import type { View } from '../sim/view.ts';
@@ -137,7 +138,7 @@ export function nextStep(view: View, city: City): Step {
     case 'data':
       if (m.stage === 2) {
         return own(m.sites[3])
-          ? { text: `Hold ${name(m.sites[3])}: ${Math.max(0, Math.ceil(BALANCE.missions.transmit - m.have))} s to go`, sites: [m.sites[3]] }
+          ? { text: `Hold ${name(m.sites[3])}: ${Math.max(0, Math.ceil(seconds(BALANCE, 'data', 'transmit') - m.have))} s to go`, sites: [m.sites[3]] }
           : { text: `Take back ${name(m.sites[3])}`, sites: [m.sites[3]] };
       }
       if (m.done.length >= 2) return { text: `Take ${name(m.sites[3])}`, sites: [m.sites[3]] };
@@ -151,7 +152,7 @@ export function nextStep(view: View, city: City): Step {
     case 'relocation': {
       const [goal] = m.sites;
       if (!own(goal)) return { text: `Take ${name(goal)}`, sites: [goal] };
-      if (m.stage === 2) return { text: m.have > 0 ? `Stay there: ${Math.max(0, Math.ceil(BALANCE.missions.settle - m.have))} s to go` : `Bring your Head to ${name(goal)}`, sites: [goal] };
+      if (m.stage === 2) return { text: m.have > 0 ? `Stay there: ${Math.max(0, Math.ceil(seconds(BALANCE, 'relocation', 'settle') - m.have))} s to go` : `Bring your Head to ${name(goal)}`, sites: [goal] };
       const text = `Supply ${name(goal)} with ${m.res}: ${m.have} of ${m.need} loads`;
       return running(goal) || base < 0 ? { text, sites: [goal] } : { text: `Start supplying ${name(goal)} with ${m.res}`, sites: [goal], supply: { from: base, to: goal } };
     }

@@ -35,7 +35,7 @@ export function step(sim: Sim): void {
   }
 }
 
-function countLoad(sim: Sim): void {
+export function countLoad(sim: Sim): void {
   sim.load.fill(0);
   const count = (edge: number, by: number) => {
     if (edge >= 0 && edge < sim.load.length) sim.load[edge] += by;

@@ -1,7 +1,8 @@
 // The six missions. Each has three stages; the last one raises the alarm that tells everybody where.
+import type { Balance } from '../data/balance.ts';
 import { soldiers } from './combat.ts';
 import { RATE, tell, tellAll, undercover, type Sim } from './sim.ts';
-import { NEUTRAL, type Mission, type Route, type Team, type Worker } from './types.ts';
+import { NEUTRAL, type Mission, type MissionKind, type Route, type Team, type Worker } from './types.ts';
 
 /** Missions are looked at twice a second. */
 const STEP = 0.5;
@@ -20,6 +21,10 @@ export function hotSite(m: Mission): number {
       return m.sites[0];
   }
 }
+
+/** Seconds a mission's work takes, by how much of it there is to do. */
+export const seconds = (bal: Balance, kind: MissionKind, what: 'search' | 'load' | 'transmit' | 'settle'): number =>
+  Math.round(bal.missions[what] * bal.missions.effort[kind]);
 
 function raise(sim: Sim, player: number, stage: 1 | 2): void {
   const { mission } = sim.world.players[player];
@@ -75,7 +80,7 @@ export function stepMissions(sim: Sim): void {
         for (const t of mine) {
           if (m.stage === 2 || t.inside < 0 || !m.sites.slice(0, 3).includes(t.inside) || m.done.includes(t.inside)) continue;
           const slow = guarded(sim, t.inside, p) ? 2 : 1;
-          if (!work(sim, t, bal.take.search * slow)) continue;
+          if (!work(sim, t, seconds(bal, 'extraction', 'search') * slow)) continue;
           m.done.push(t.inside);
           const found = t.inside === m.secret;
           tell(sim, { to: p, t: 'searched', site: t.inside, found });
@@ -94,7 +99,7 @@ export function stepMissions(sim: Sim): void {
         if (m.stage === 0 && (mine.some((t) => t.members.some((u) => u.kind === 'truck')) || mine.some((t) => t.inside === from))) raise(sim, p, 1);
         for (const t of mine) {
           if (m.stage === 2 || t.inside !== from || !t.members.some((u) => u.kind === 'truck') || guarded(sim, from, p)) continue;
-          if (!work(sim, t, bal.take.load)) continue;
+          if (!work(sim, t, seconds(bal, 'heist', 'load'))) continue;
           t.cargo = { kind: 'object', mission: p };
           raise(sim, p, 2);
         }
@@ -114,8 +119,8 @@ export function stepMissions(sim: Sim): void {
         if (own(telecom) || m.done.length > 0) raise(sim, p, 1);
         if (own(telecom) && m.done.length >= 2) raise(sim, p, 2);
         if (m.stage === 2) m.have = Math.max(0, m.have + (own(telecom) ? STEP : -STEP / 2));
-        finished = m.stage === 2 && m.have >= bal.missions.transmit;
-        m.progress = m.stage === 2 ? 0.6 + 0.39 * (m.have / bal.missions.transmit) : 0.22 * m.done.length + (own(telecom) ? 0.12 : 0);
+        finished = m.stage === 2 && m.have >= seconds(bal, 'data', 'transmit');
+        m.progress = m.stage === 2 ? 0.6 + 0.39 * (m.have / seconds(bal, 'data', 'transmit')) : 0.22 * m.done.length + (own(telecom) ? 0.12 : 0);
         break;
       }
       case 'haul': {
@@ -136,8 +141,8 @@ export function stepMissions(sim: Sim): void {
         const there = m.stage === 2 && own(home) && !guarded(sim, home, p) &&
           mine.some((t) => t.inside === home && t.members.some((u) => u.kind === 'head'));
         if (m.stage === 2) m.have = there ? m.have + STEP : 0;
-        finished = m.stage === 2 && m.have >= bal.missions.settle;
-        m.progress = m.stage === 2 ? 0.7 + 0.29 * (m.have / bal.missions.settle) : (m.stage === 1 ? 0.12 : 0) + (0.55 * m.have) / m.need;
+        finished = m.stage === 2 && m.have >= seconds(bal, 'relocation', 'settle');
+        m.progress = m.stage === 2 ? 0.7 + 0.29 * (m.have / seconds(bal, 'relocation', 'settle')) : (m.stage === 1 ? 0.12 : 0) + (0.55 * m.have) / m.need;
         break;
       }
       case 'lifeline': {
