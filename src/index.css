@@ -64,9 +64,9 @@
   --chrome-inset-top: 0px;
   --chrome-inset-right: 0px;
 
-  /* The two teams, as in render/palette.ts. */
-  --ours: #f77fcb;
-  --bots: #ffb648;
+  --warn: #ffd166;
+  --bad: #ff8080;
+  --good: #9be564;
 }
 
 /* ---------------------------------------------------------------- reset + base */

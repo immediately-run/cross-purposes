@@ -1,0 +1,446 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { budapest } from '../data/city.ts';
+import { HELP } from '../data/help.ts';
+import { describe, LINK, nextStep, thePlace, type News } from '../lib/describe.ts';
+import { buzz, playSound } from '../lib/sound.ts';
+import type { Session, SessionUi } from '../net/session.ts';
+import { ZOOM } from '../render/camera.ts';
+import { colorOf } from '../render/palette.ts';
+import { NOTHING, Stage, type Hit } from '../render/stage.ts';
+import { NEUTRAL, type Command, type LinkKind } from '../sim/types.ts';
+import type { TeamView, View } from '../sim/view.ts';
+import BuildSheet from '../ui/BuildSheet.tsx';
+import Coach from '../ui/Coach.tsx';
+import HelpList from '../ui/HelpList.tsx';
+import Icon from '../ui/Icon.tsx';
+import { Lines } from '../ui/lines.ts';
+import MenuSheet from '../ui/MenuSheet.tsx';
+import Minimap from '../ui/Minimap.tsx';
+import MissionSheet from '../ui/MissionSheet.tsx';
+import Results from '../ui/Results.tsx';
+import { plan } from '../ui/shadow.ts';
+import SiteSheet from '../ui/SiteSheet.tsx';
+import TeamBar from '../ui/TeamBar.tsx';
+import TeamPanel from '../ui/TeamPanel.tsx';
+import TopBar from '../ui/TopBar.tsx';
+
+interface Props {
+  session: Session;
+  ui: SessionUi;
+  view: View;
+  muted: boolean;
+  onMuted: (muted: boolean) => void;
+  onLeave: () => void;
+}
+
+/** What the next tap on the map is for, when it is not just looking or sending. */
+type Mode =
+  | { t: 'link'; kind: LinkKind; from: number; to: number }
+  | { t: 'depot'; site: number }
+  | { t: 'join'; team: number }
+  /** Wreck a bridge or link; asks once more, because it cannot be taken back. */
+  | { t: 'cut'; team: number; bridge: number; edge: number };
+
+type Sheet = 'mission' | 'build' | 'menu' | 'help' | 'site';
+
+const NEWS_MS = 5200;
+
+export default function Play({ session, ui, view, muted, onMuted, onLeave }: Props) {
+  const city = budapest();
+  const ground = useRef<HTMLCanvasElement>(null);
+  const over = useRef<HTMLCanvasElement>(null);
+  const top = useRef<HTMLDivElement>(null);
+  const bottom = useRef<HTMLDivElement>(null);
+  const stage = useRef<Stage | null>(null);
+  const [lines] = useState(() => new Lines(city));
+  const [team, setTeam] = useState(-1);
+  const [site, setSite] = useState(-1);
+  const [mode, setMode] = useState<Mode | null>(null);
+  const [sheet, setSheet] = useState<Sheet | null>('mission');
+  const [begun, setBegun] = useState(false);
+  const [undo, setUndo] = useState<{ team: number; id: number } | null>(null);
+  const [news, setNews] = useState<Array<News & { id: number }>>([]);
+  const [looked, setLooked] = useState(false);
+  const [coached, setCoached] = useState(!ui.guided);
+  const [broken, setBroken] = useState(false);
+
+  const mine = view.teams.filter((t) => t.owner === view.me);
+  const chosen = mine.find((t) => t.id === team);
+  const own = view.own.find((o) => o.id === team);
+  const step = useMemo(() => nextStep(view, city), [view, city]);
+  const out = view.players[view.me].out;
+
+  const send = useCallback(
+    (c: Command) => {
+      session.send(c);
+      if (c.t === 'go' || c.t === 'chase' || c.t === 'cut') {
+        playSound('order');
+        buzz(12);
+        if (!c.queue) setUndo({ team: c.team, id: performance.now() });
+      } else playSound('tap');
+    },
+    [session],
+  );
+
+  // ---- the map itself
+  useEffect(() => {
+    const s = new Stage(ground.current!, over.current!, city);
+    stage.current = s;
+    setBroken(!s.works);
+    const v = session.getView()!;
+    const home = v.sites.findIndex((x) => x.owner === v.me && x.facility === 'hq');
+    if (home >= 0) s.look(city.sites[home].x, city.sites[home].y, ZOOM.district, true);
+    return () => {
+      stage.current = null;
+      s.dispose();
+    };
+  }, [city, session]);
+
+  const lookAt = useCallback(
+    (id: number) => stage.current?.look(city.sites[id].x, city.sites[id].y, Math.max(stage.current.cam.zoom, ZOOM.district)),
+    [city],
+  );
+
+  // ---- taps
+  const order = (hit: Hit, queue: boolean) => {
+    const rival = hit.teams.map((id) => view.teams.find((t) => t.id === id)!).find((t) => t.owner !== view.me && t.owner !== NEUTRAL);
+    if (rival) {
+      send({ t: 'chase', team, target: rival.id, queue });
+      return;
+    }
+    if (hit.site >= 0) {
+      send({ t: 'go', team, node: -1, site: hit.site, queue });
+      stage.current?.mark(city.sites[hit.site].x, city.sites[hit.site].y);
+      return;
+    }
+    const link = view.links.find((l) => l.edge === hit.link && l.owner !== view.me);
+    if ((hit.bridge > 0 && view.bridges[hit.bridge - 1] > 0) || link) {
+      if (chosen!.kinds.includes('breachers')) {
+        setMode({ t: 'cut', team, bridge: hit.bridge, edge: link && !hit.bridge ? link.edge : -1 });
+        return;
+      }
+    }
+    send({ t: 'go', team, node: hit.node, site: -1, queue });
+    stage.current?.mark(city.nodes[hit.node].x, city.nodes[hit.node].y);
+  };
+
+  const select = (t: TeamView | undefined) => {
+    setTeam(t?.id ?? -1);
+    setSite(-1);
+    setSheet(null);
+    setMode(null);
+    playSound('tap');
+  };
+
+  const tap = (hit: Hit) => {
+    const ours = hit.teams.find((id) => mine.some((t) => t.id === id));
+    if (mode?.t === 'join') {
+      if (ours !== undefined && ours !== mode.team) join(ours);
+      return;
+    }
+    if (mode?.t === 'depot') {
+      const s = hit.site >= 0 ? view.sites[hit.site] : null;
+      if (s?.owner === view.me && (s.facility === 'hq' || s.facility === 'depot')) {
+        send({ t: 'route', from: mode.site, to: hit.site });
+        setMode(null);
+      }
+      return;
+    }
+    if (mode?.t === 'link') {
+      const at = hit.site >= 0 ? city.sites[hit.site].node : hit.node;
+      setMode(mode.from < 0 ? { ...mode, from: at } : { ...mode, to: at === mode.from ? -1 : at });
+      playSound('tap');
+      return;
+    }
+    if (mode) setMode(null);
+    if (sheet && sheet !== 'site') {
+      if (begun) setSheet(null);
+      return;
+    }
+    if (out || view.over) return;
+    if (ours !== undefined && ours !== team) return select(mine.find((t) => t.id === ours));
+    if (chosen) {
+      if (ours === team && hit.site < 0) return select(undefined);
+      return order(hit, false);
+    }
+    setSite(hit.site);
+    setSheet(hit.site >= 0 ? 'site' : null);
+    if (hit.site >= 0) {
+      setLooked(true);
+      playSound('tap');
+    }
+  };
+
+  const hold = (hit: Hit) => {
+    if (mode || out || view.over || (sheet && sheet !== 'site')) return;
+    buzz(25);
+    if (chosen) order(hit, true);
+    else {
+      send({ t: 'ping', x: hit.x, y: hit.y });
+      stage.current?.mark(hit.x, hit.y, colorOf(view.me));
+    }
+  };
+
+  const join = (into: number) => {
+    if (mode?.t !== 'join') return;
+    send({ t: 'merge', team: mode.team, into });
+    setMode(null);
+    setTeam(into);
+  };
+
+  const preview = useMemo(() => (mode?.t === 'link' && mode.from >= 0 && mode.to >= 0 ? plan(city, view, mode.kind, mode.from, mode.to) : null), [mode, city, view]);
+
+  // ---- hand the stage what to draw and whom to call
+  useEffect(() => {
+    const s = stage.current;
+    if (!s) return;
+    s.onTap = tap;
+    s.onHold = hold;
+    s.onSecond = (hit) => (chosen && !mode ? order(hit, false) : setMode(null));
+    let choices: number[] | null = null;
+    if (mode?.t === 'depot') choices = view.sites.flatMap((x, i) => (x.owner === view.me && (x.facility === 'hq' || x.facility === 'depot') ? [i] : []));
+    if (mode?.t === 'link' && mode.kind === 'track') choices = view.sites.flatMap((x, i) => (x.owner === view.me && city.sites[i].node !== mode.from ? [i] : []));
+    const { link } = typeof preview === 'object' && preview ? preview : { link: null };
+    const ends = mode?.t === 'link' && mode.from >= 0 && mode.to >= 0 ? [city.nodes[mode.from], city.nodes[mode.to]] : null;
+    s.highlights = {
+      ...NOTHING, team, site: sheet === 'site' ? site : -1, targets: out ? [] : step.sites, choices,
+      start: mode?.t === 'link' ? mode.from : -1,
+      plan: mode?.t === 'link' && ends
+        ? { kind: mode.kind, ok: link !== null, points: link && link.points.length > 0 ? [ends[0].x, ends[0].y, ...link.points, ends[1].x, ends[1].y] : [ends[0].x, ends[0].y, ends[1].x, ends[1].y] }
+        : null,
+      lines: lines.build(view, team, sheet === 'site' ? site : -1),
+    };
+    s.update(view);
+    s.cover(top.current?.offsetHeight ?? 0, sheet ? 150 : (bottom.current?.offsetHeight ?? 0));
+  });
+
+  // ---- news
+  useEffect(
+    () =>
+      session.onEvents((events) => {
+        const v = session.getView();
+        if (!v) return;
+        const fresh = events.flatMap((e) => {
+          const item = describe(e, v, city);
+          return item ? [{ ...item, id: performance.now() + Math.random() }] : [];
+        });
+        if (events.some((e) => e.t === 'over')) {
+          playSound(v.winners.includes(v.me) ? 'won' : 'lost');
+          setSheet(null);
+          setMode(null);
+        }
+        if (fresh.length === 0) return;
+        for (const n of fresh) {
+          if (n.sound) playSound(n.sound);
+          if (n.tone === 'bad' && n.at) buzz([40, 50, 40]);
+          if (n.at) stage.current?.mark(n.at.x, n.at.y, n.tone === 'bad' ? '#ff8080' : '#ffffff');
+        }
+        setNews((old) => {
+          const texts = new Set(fresh.map((n) => n.text));
+          return [...old.filter((n) => !texts.has(n.text)), ...fresh].sort((a, b) => Number(b.loud ?? false) - Number(a.loud ?? false) || b.id - a.id).slice(0, 2);
+        });
+      }),
+    [session, city],
+  );
+  useEffect(() => {
+    if (news.length === 0) return;
+    const timer = window.setTimeout(() => setNews((n) => n.filter((x) => performance.now() - x.id < NEWS_MS)), 1000);
+    return () => clearTimeout(timer);
+  }, [news, view]);
+  useEffect(() => {
+    if (!undo) return;
+    const timer = window.setTimeout(() => setUndo(null), 3000);
+    return () => clearTimeout(timer);
+  }, [undo]);
+
+  // ---- a player alone stops the clock by opening a menu or reading the briefing
+  useEffect(() => {
+    session.pause(sheet === 'menu' || sheet === 'help' || (!begun && sheet === 'mission'));
+  }, [session, sheet, begun]);
+
+  useEffect(() => {
+    let lock: WakeLockSentinel | undefined;
+    let done = false;
+    const ask = () => {
+      if (document.hidden) return;
+      navigator.wakeLock?.request('screen').then((l) => (done ? void l.release() : (lock = l)), () => undefined);
+    };
+    ask();
+    document.addEventListener('visibilitychange', ask);
+    return () => {
+      done = true;
+      document.removeEventListener('visibilitychange', ask);
+      void lock?.release();
+    };
+  }, []);
+
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return;
+      const n = Number(e.key);
+      const list = [...mine].sort((a, b) => a.id - b.id);
+      if (n >= 1 && n <= list.length) select(list[n - 1]);
+      else if (e.key === 'Escape') {
+        if (begun) setSheet(null);
+        setMode(null);
+        setTeam(-1);
+      } else if (e.key === ' ') {
+        e.preventDefault();
+        stage.current?.toggleZoom();
+      }
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  });
+
+  const close = () => {
+    if (sheet === 'mission') setBegun(true);
+    setSheet(null);
+    setSite(-1);
+  };
+  const barTeam = (t: TeamView) => {
+    if (mode?.t === 'join') return t.id === mode.team ? setMode(null) : join(t.id);
+    if (t.id === team && !sheet) {
+      // A second tap goes there.
+      const at = stage.current?.whereIs(t.id);
+      if (at) stage.current?.look(at.x, at.y, Math.max(stage.current.cam.zoom, ZOOM.district));
+      return;
+    }
+    select(t);
+  };
+
+  const showResults = view.over && sheet !== 'help';
+  const [hidden, setHidden] = useState(false);
+
+  return (
+    <main className="play">
+      <canvas ref={ground} aria-hidden="true" />
+      <canvas ref={over} className="over" role="img" aria-label="Map of Budapest" />
+      {broken && <p className="broken">This browser cannot draw the city. The game needs WebGL 2.</p>}
+
+      <div ref={top} className="top-area">
+        <TopBar view={view} step={step} onMission={() => setSheet(sheet === 'mission' && begun ? null : 'mission')} onMenu={() => setSheet('menu')} />
+      </div>
+
+      <div className="news" role="status">
+        {news.map((n) => (
+          <button key={n.id} type="button" className={n.tone} onClick={() => n.at && stage.current?.look(n.at.x, n.at.y, Math.max(stage.current.cam.zoom, ZOOM.district))}>
+            {n.text}
+          </button>
+        ))}
+        {ui.trouble && (
+          <p className="trouble">{ui.trouble === 'host-away' ? 'Waiting for the host’s phone.' : 'Connection lost. Looking for the others.'}</p>
+        )}
+      </div>
+
+      <div className="bottom" ref={bottom}>
+        <div className="above">
+          <div className="corner">
+            {!sheet && <Minimap city={city} view={view} stage={stage} targets={step.sites} />}
+            <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+              © OpenStreetMap contributors
+            </a>
+          </div>
+          <div className="corner right">
+            {undo && !sheet && !mode && (
+              <button
+                type="button"
+                className="round labelled"
+                onClick={() => {
+                  session.send({ t: 'stop', team: undo.team });
+                  playSound('tap');
+                  setUndo(null);
+                }}
+              >
+                <Icon name="undo" size={20} />
+                Undo
+              </button>
+            )}
+            {!sheet && <button type="button" className="round" aria-label="Zoom to the whole city and back" onClick={() => stage.current?.toggleZoom()}>
+              <Icon name="layers" />
+            </button>}
+          </div>
+        </div>
+
+        {!coached && begun && !sheet && !mode && <Coach view={view} picked={chosen !== undefined} opened={looked} onSkip={() => setCoached(true)} />}
+
+        {sheet === 'mission' && <MissionSheet view={view} city={city} step={step} first={!begun} send={send} onShow={(s) => { lookAt(s); setBegun(true); setSheet(null); }} onClose={close} />}
+        {sheet === 'build' && <BuildSheet view={view} city={city} send={send} onClose={close} onKind={(kind) => { setMode({ t: 'link', kind, from: -1, to: -1 }); setSheet(null); setTeam(-1); }} />}
+        {sheet === 'site' && site >= 0 && (
+          <SiteSheet key={site} view={view} city={city} site={site} step={step} send={(c) => { send(c); if (c.t === 'go') { setTeam(c.team); close(); } }} onClose={close} onDepot={() => { setMode({ t: 'depot', site }); setSheet(null); }} />
+        )}
+        {sheet === 'menu' && (
+          <MenuSheet solo={ui.solo} isHost={ui.isHost} muted={muted} onMuted={onMuted} onHelp={() => setSheet('help')} onEnd={ui.solo ? onLeave : session.toLobby} onLeave={onLeave} onClose={() => setSheet(begun ? null : 'mission')} />
+        )}
+        {sheet === 'help' && (
+          <section className="sheet" aria-label="How to play">
+            <header>
+              <div>
+                <h2>How to play.</h2>
+                <p>{HELP.length} things to know.</p>
+              </div>
+              <button type="button" className="close" aria-label="Close" onClick={() => setSheet(begun ? null : 'mission')}>
+                <Icon name="close" />
+              </button>
+            </header>
+            <HelpList />
+          </section>
+        )}
+
+        {mode && !sheet && (
+          <section className="panel" aria-label="What to do">
+            <p className="panel-title">
+              {mode.t === 'link' && LINK[mode.kind].name}
+              {mode.t === 'depot' && `Where should goods from ${thePlace(city, mode.site)} go?`}
+              {mode.t === 'join' && 'Join which team?'}
+              {mode.t === 'cut' && (mode.bridge ? `Cut ${city.file.bridges[mode.bridge - 1]}? Nobody can cross until it is repaired.` : 'Cut this link?')}
+              <small>
+                {mode.t === 'link' && (mode.from < 0 ? LINK[mode.kind].start : mode.to < 0 ? LINK[mode.kind].end : typeof preview === 'string' ? `${{ path: 'No way through there', length: `Too long: ${LINK[mode.kind].name.toLowerCase()}s have a limit`, busy: 'There is one already', place: mode.kind === 'track' ? 'Both ends must be buildings of yours' : mode.kind === 'pontoon' ? 'It has to cross the river' : 'Not there' }[preview as string] ?? 'Not there'}.` : preview ? `${Math.round(preview.link.length)} m, ${preview.metal} metal, about ${Math.round(preview.seconds)} s` : '')}
+                {mode.t === 'depot' && 'Tap your headquarters or a depot.'}
+                {mode.t === 'join' && 'Tap it below or on the map.'}
+              </small>
+            </p>
+            <div className="tools">
+              {mode.t === 'link' && preview && typeof preview === 'object' && (
+                <button type="button" className="tool wide strong" disabled={view.goods.metal < preview.metal} onClick={() => { send({ t: 'link', kind: mode.kind, a: mode.from, b: mode.to }); setMode(null); }}>
+                  <Icon name="build" />
+                  Build it
+                </button>
+              )}
+              {mode.t === 'link' && mode.from >= 0 && (
+                <button type="button" className="tool" onClick={() => setMode({ ...mode, from: mode.to >= 0 ? mode.from : -1, to: -1 })}>
+                  <Icon name="undo" />
+                  Back
+                </button>
+              )}
+              {mode.t === 'cut' && (
+                <button type="button" className="tool wide strong" onClick={() => { send({ t: 'cut', team: mode.team, bridge: mode.bridge, edge: mode.edge }); setMode(null); }}>
+                  <Icon name="cut" />
+                  Cut it
+                </button>
+              )}
+              <button type="button" className="tool" onClick={() => setMode(null)}>
+                <Icon name="close" />
+                Cancel
+              </button>
+            </div>
+          </section>
+        )}
+        {!sheet && !mode && chosen && own && (
+          <TeamPanel key={chosen.id} team={chosen} own={own} canSplit={mine.length < 6} others={mine.length - 1} send={send} onJoin={() => setMode({ t: 'join', team })} />
+        )}
+
+        {!out && !view.over && <TeamBar view={view} selected={team} onTeam={barTeam} building={sheet === 'build' || mode?.t === 'link'} onBuild={() => { setMode(null); setSheet(sheet === 'build' ? null : 'build'); }} />}
+      </div>
+
+      {showResults && !hidden && (
+        <Results view={view} isHost={ui.isHost} onAgain={() => (ui.solo ? session.start() : session.toLobby())} onLook={() => setHidden(true)} onLeave={onLeave} />
+      )}
+      {showResults && hidden && (
+        <button type="button" className="btn btn-primary back" onClick={() => setHidden(false)}>
+          Back to the results
+        </button>
+      )}
+    </main>
+  );
+}

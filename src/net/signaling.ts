@@ -25,8 +25,8 @@ export interface Signaling {
   close: () => void;
 }
 
-/** The host has a fixed address in its room; guests use their own random id. */
-export const HOST_ADDRESS = 'host';
+/** The host has a fixed address in its room, a new one each time hosting moves; guests use their own random id. */
+export const hostAddress = (epoch: number): string => (epoch === 0 ? 'host' : `host${epoch}`);
 
 export function openSignaling(room: Room, self: string, onSignal: (signal: Signal) => void): Signaling {
   const receive = (text: string) => {

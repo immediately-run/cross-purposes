@@ -6,7 +6,7 @@ import type { Relay } from './signaling.ts';
 const URL_BASE = 'wss://0.peerjs.com/peerjs?key=peerjs&version=1.5.4';
 const HEARTBEAT_MS = 5000;
 
-const peerId = (topic: string, id: string): string => `mzr-${topic}-${id}`;
+const peerId = (topic: string, id: string): string => `xps-${topic}-${id}`;
 
 export function openPeerBroker(topic: string, self: string, onText: (text: string) => void): Relay {
   const id = peerId(topic, self);

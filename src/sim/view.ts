@@ -59,7 +59,6 @@ export interface OwnTeam {
   id: number;
   stance: Stance;
   orders: Order[];
-  path: number[];
   work: number;
 }
 
@@ -119,7 +118,7 @@ export function viewFor(sim: Sim, me: number): View {
       linked: t.owner !== me || t.linked,
     })),
     own: world.teams.filter((t) => t.owner === me).map((t) => ({
-      id: t.id, stance: t.stance, orders: t.orders, path: t.edge >= 0 ? [t.edge, ...t.path] : t.path, work: Math.round(t.work),
+      id: t.id, stance: t.stance, orders: t.orders, work: Math.round(t.work),
     })),
     workers: world.workers.filter((w) => watching || sees.workers.has(w.id)).map((w) => ({
       id: w.id, owner: w.owner, x: Math.round(w.x), y: Math.round(w.y), kind: w.kind, load: w.load > 0 ? 1 : 0,

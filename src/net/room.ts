@@ -39,9 +39,9 @@ const toBase64 = (bytes: Uint8Array): string => btoa(Array.from(bytes, (b) => St
 const fromBase64 = (text: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(text), (c) => c.charCodeAt(0));
 
 export async function openRoom(code: string): Promise<Room> {
-  const topicBytes = new Uint8Array(await digest(`maze-raid/topic/${code}`));
+  const topicBytes = new Uint8Array(await digest(`cross-purposes/topic/${code}`));
   const topic = Array.from(topicBytes.slice(0, 16), (b) => b.toString(16).padStart(2, '0')).join('');
-  const key = await crypto.subtle.importKey('raw', await digest(`maze-raid/key/${code}`), 'AES-GCM', false, [
+  const key = await crypto.subtle.importKey('raw', await digest(`cross-purposes/key/${code}`), 'AES-GCM', false, [
     'encrypt',
     'decrypt',
   ]);
