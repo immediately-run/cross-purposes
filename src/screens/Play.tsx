@@ -211,8 +211,16 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
       lines: lines.build(view, team, sheet === 'site' ? site : -1),
     };
     s.update(view);
-    s.cover(top.current?.offsetHeight ?? 0, sheet ? 150 : (bottom.current?.offsetHeight ?? 0));
+    // Fixed, whatever is open: the map must not jump when a panel does.
+    const side = getComputedStyle(bottom.current!).left !== '0px';
+    s.cover(top.current?.getBoundingClientRect().bottom ?? 0, side ? bottom.current!.offsetWidth : 0, side ? 0 : 110);
   });
+
+  useEffect(() => {
+    if (sheet !== 'site' || site < 0 || !bottom.current) return;
+    const box = bottom.current.querySelector('.sheet')?.getBoundingClientRect();
+    if (box && box.left < 10) stage.current?.uncover(city.sites[site].y, box.top);
+  }, [sheet, site, city]);
 
   // ---- news
   useEffect(
@@ -318,19 +326,20 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
       <canvas ref={over} className="over" role="img" aria-label="Map of Budapest" />
       {broken && <p className="broken">This browser cannot draw the city. The game needs WebGL 2.</p>}
 
-      <div ref={top} className="top-area">
-        <TopBar view={view} step={step} onMission={() => setSheet(sheet === 'mission' && begun ? null : 'mission')} onMenu={() => setSheet('menu')} />
-      </div>
-
-      <div className="news" role="status">
-        {news.map((n) => (
-          <button key={n.id} type="button" className={n.tone} onClick={() => n.at && stage.current?.look(n.at.x, n.at.y, Math.max(stage.current.cam.zoom, ZOOM.district))}>
-            {n.text}
-          </button>
-        ))}
-        {ui.trouble && (
-          <p className="trouble">{ui.trouble === 'host-away' ? 'Waiting for the host’s phone.' : 'Connection lost. Looking for the others.'}</p>
-        )}
+      <div className="top-area">
+        <div ref={top}>
+          <TopBar view={view} step={step} onMission={() => setSheet(sheet === 'mission' && begun ? null : 'mission')} onMenu={() => setSheet('menu')} />
+        </div>
+        <div className="news" role="status">
+          {!view.over && news.map((n) => (
+            <button key={n.id} type="button" className={n.tone} onClick={() => n.at && stage.current?.look(n.at.x, n.at.y, Math.max(stage.current.cam.zoom, ZOOM.district))}>
+              {n.text}
+            </button>
+          ))}
+          {ui.trouble && (
+            <p className="trouble">{ui.trouble === 'host-away' ? 'Waiting for the host’s phone.' : 'Connection lost. Looking for the others.'}</p>
+          )}
+        </div>
       </div>
 
       <div className="bottom" ref={bottom}>
@@ -362,7 +371,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
           </div>
         </div>
 
-        {!coached && begun && !sheet && !mode && <Coach view={view} picked={chosen !== undefined} opened={looked} onSkip={() => setCoached(true)} />}
+        {!coached && begun && !sheet && !mode && <Coach view={view} picked={chosen?.kinds.includes('rifles') ?? false} opened={looked} onSkip={() => setCoached(true)} />}
 
         {sheet === 'mission' && <MissionSheet view={view} city={city} step={step} first={!begun} send={send} onShow={(s) => { lookAt(s); setBegun(true); setSheet(null); }} onClose={close} />}
         {sheet === 'build' && <BuildSheet view={view} city={city} send={send} onClose={close} onKind={(kind) => { setMode({ t: 'link', kind, from: -1, to: -1 }); setSheet(null); setTeam(-1); }} />}

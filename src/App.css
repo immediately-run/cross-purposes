@@ -129,7 +129,7 @@ input {
 .mission-line .icon { color: var(--accent-pink); }
 .mission-line i { position: absolute; left: 0; bottom: 0; height: 3px; background: linear-gradient(96deg, #f49ad4, #b285f2); transition: width .4s; }
 
-.news { position: absolute; top: 104px; left: 8px; right: 8px; display: grid; gap: 6px; justify-items: center; pointer-events: none; }
+.news { margin-top: 8px; display: grid; gap: 6px; justify-items: center; pointer-events: none; }
 .news button, .trouble {
   pointer-events: auto; min-height: 36px; padding: 7px 14px; border-radius: 18px; font: 700 14px/1.25 var(--sans); color: #14101a; background: var(--ink); animation: arrive .18s ease-out;
 }
@@ -246,7 +246,6 @@ input {
 /* The platform's button is 26px tall and wide enough to reach the middle of a phone held upright. */
 @media (max-width: 599px) {
   .top-area { padding-top: 32px; }
-  .news { top: 130px; }
 }
 /* On its side, or on a computer: the panels move to the right and leave the map whole. */
 @media (orientation: landscape) and (max-height: 520px), (min-width: 900px) {
@@ -256,7 +255,7 @@ input {
   .panel, .sheet { border-left: 1px solid var(--line-2); }
   .sheet { max-height: calc(100dvh - 76px); border-radius: 18px 0 0; }
   .coach { border-radius: 16px 0 0; }
-  .news { right: 388px; }
+  .news { margin-right: 380px; }
   .top { max-width: min(560px, calc(100vw - 396px)); }
 }
 @media (orientation: landscape) and (max-height: 520px) {

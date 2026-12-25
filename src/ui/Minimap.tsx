@@ -59,7 +59,7 @@ export default function Minimap({ city, view, stage, targets }: Props) {
     const [left, top] = [groundX(cam, 0) * k, groundY(cam, cam.top) * k];
     ctx.strokeStyle = 'rgba(255,255,255,.8)';
     ctx.lineWidth = 1;
-    ctx.strokeRect(left, top, groundX(cam, cam.width) * k - left, groundY(cam, cam.height - cam.bottom) * k - top);
+    ctx.strokeRect(left, top, groundX(cam, cam.width - cam.right) * k - left, groundY(cam, cam.height - cam.bottom) * k - top);
   });
 
   const look = (e: PointerEvent<HTMLCanvasElement>) => {

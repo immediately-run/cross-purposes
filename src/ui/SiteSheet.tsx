@@ -104,7 +104,7 @@ export default function SiteSheet({ view, city, site, step, send, onDepot, onClo
         <div className="row">
           <span>
             <Icon name="route" size={18} />
-            {route ? `Goods go to ${siteName(city, route.to)}` : 'Nobody collects here yet'}
+            {route ? `Goods go to ${view.sites[route.to].facility === 'hq' ? 'your headquarters' : siteName(city, route.to)}` : 'Nobody collects here yet'}
           </span>
           <button type="button" className="link" onClick={onDepot}>
             {route ? 'Change' : 'Choose a depot'}

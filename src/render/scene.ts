@@ -14,11 +14,11 @@ const FLAT_VERTEX = `#version 300 es
 in vec2 a_at;
 in vec4 a_color;
 uniform vec4 u_view;
-uniform float u_shift;
+uniform vec2 u_shift;
 out vec4 v_color;
 void main() {
   vec2 p = a_at / ${UNIT}.0 - u_view.xy;
-  gl_Position = vec4(p.x * u_view.z, -p.y * ${FLAT.toFixed(6)} * u_view.w + u_shift, 0.0, 1.0);
+  gl_Position = vec4(p.x * u_view.z + u_shift.x, -p.y * ${FLAT.toFixed(6)} * u_view.w + u_shift.y, 0.0, 1.0);
   v_color = a_color;
 }`;
 
@@ -33,7 +33,7 @@ in vec3 a_at;
 in uint a_block;
 in vec4 a_tone;
 uniform vec4 u_view;
-uniform float u_shift;
+uniform vec2 u_shift;
 uniform mediump sampler2D u_blocks;
 flat out vec4 v_color;
 flat out float v_pattern;
@@ -44,7 +44,7 @@ void main() {
   float up = -q.y * ${FLAT.toFixed(6)} + p.z * ${RISE.toFixed(6)};
   // Further north is further away; a roof is nearer than the foot of its wall.
   float depth = clamp((-q.y * 0.6428 - p.z * 0.345) / 6000.0, -0.99, 0.99);
-  gl_Position = vec4(q.x * u_view.z, up * u_view.w + u_shift, depth, 1.0);
+  gl_Position = vec4(q.x * u_view.z + u_shift.x, up * u_view.w + u_shift.y, depth, 1.0);
   vec4 owner = texelFetch(u_blocks, ivec2(int(a_block), 0), 0);
   float pattern = texelFetch(u_blocks, ivec2(int(a_block), 1), 0).r * 255.0;
   vec3 grey = vec3(0.235, 0.24, 0.30) + a_tone.z * 0.10;
@@ -185,7 +185,7 @@ export function createScene(canvas: HTMLCanvasElement, city: City): Scene | null
       if (changed && !gl.isContextLost()) upload();
     },
     draw(cam) {
-      const key = `${cam.x.toFixed(2)},${cam.y.toFixed(2)},${cam.zoom.toFixed(4)},${cam.width},${cam.height},${cam.top},${cam.bottom}`;
+      const key = `${cam.x.toFixed(2)},${cam.y.toFixed(2)},${cam.zoom.toFixed(4)},${cam.width},${cam.height},${cam.top},${cam.bottom},${cam.right}`;
       if ((!dirty && key === last) || gl.isContextLost()) return;
       last = key;
       dirty = false;
@@ -198,14 +198,14 @@ export function createScene(canvas: HTMLCanvasElement, city: City): Scene | null
       gl.disable(gl.DEPTH_TEST);
       gl.useProgram(ready.flat);
       gl.uniform4f(ready.flatView, ...view);
-      gl.uniform1f(ready.flatShift, shift(cam));
+      gl.uniform2f(ready.flatShift, ...shift(cam));
       gl.bindVertexArray(ready.groundArray);
       gl.drawElements(gl.TRIANGLES, ready.groundCount, gl.UNSIGNED_INT, 0);
 
       gl.enable(gl.DEPTH_TEST);
       gl.useProgram(ready.house);
       gl.uniform4f(ready.houseView, ...view);
-      gl.uniform1f(ready.houseShift, shift(cam));
+      gl.uniform2f(ready.houseShift, ...shift(cam));
       gl.uniform1f(ready.detail, Math.max(0, Math.min(1, (cam.zoom - 0.25) * 4)));
       gl.bindVertexArray(ready.houseArray);
       const [left, right] = [groundX(cam, 0) - 80, groundX(cam, cam.width) + 80];

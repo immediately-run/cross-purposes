@@ -3,7 +3,7 @@
 import { listen } from '../input/gestures.ts';
 import { nearestNode, type City } from '../sim/city.ts';
 import type { View } from '../sim/view.ts';
-import { createCamera, groundX, groundY, keepInside, screenX, screenY, ZOOM, zoomAt, type Camera } from './camera.ts';
+import { createCamera, FLAT, groundX, groundY, keepInside, screenX, screenY, ZOOM, zoomAt, type Camera } from './camera.ts';
 import { Motion } from './motion.ts';
 import { badges, drawOverlay, prominent, type Drawing, type Mark } from './overlay.ts';
 import { createScene, type Scene } from './scene.ts';
@@ -109,9 +109,9 @@ export class Stage {
   }
 
   /** How much of the map the panels cover. */
-  cover(top: number, bottom: number): void {
-    if (this.cam.top === top && this.cam.bottom === bottom) return;
-    Object.assign(this.cam, { top, bottom });
+  cover(top: number, right: number, bottom: number): void {
+    if (this.cam.top === top && this.cam.bottom === bottom && this.cam.right === right) return;
+    Object.assign(this.cam, { top, right, bottom });
     keepInside(this.cam, this.city);
   }
 
@@ -135,6 +135,12 @@ export class Stage {
       keepInside(this.cam, this.city);
       this.onLook();
     } else this.glide = { x, y, zoom };
+  }
+
+  /** Bring a place out from under a panel that covers the screen from `below` down. */
+  uncover(y: number, below: number): void {
+    const off = screenY(this.cam, y) - (this.cam.top + (below - this.cam.top) * 0.6);
+    if (screenY(this.cam, y) > below - 40) this.look(this.cam.x, this.cam.y + off / this.cam.zoom / FLAT);
   }
 
   /** Between the whole city and the streets around the middle of the screen. */
