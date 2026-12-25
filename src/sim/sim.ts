@@ -88,8 +88,8 @@ export const seconds = (world: World): number => world.tick / RATE;
 
 export const canPay = (have: Goods, cost: Goods): boolean => RESOURCES.every((r) => have[r] >= cost[r]);
 
-export function pay(have: Goods, cost: Goods, sign: 1 | -1 = -1): void {
-  for (const r of RESOURCES) have[r] += sign * cost[r];
+export function pay(have: Goods, cost: Goods, times = -1): void {
+  for (const r of RESOURCES) have[r] += times * cost[r];
 }
 
 export const scaled = (cost: Goods, by: number): Goods => ({

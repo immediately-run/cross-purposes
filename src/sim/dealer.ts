@@ -5,14 +5,12 @@ import { findWay } from './network.ts';
 import { createSim, random, refreshNetwork, RESOURCES, type Sim } from './sim.ts';
 import { newTeam, newWorker } from './step.ts';
 import { stepCommand, stepSight } from './sight.ts';
-import { NEUTRAL, type Goods, type Mission, type MissionKind, type World } from './types.ts';
+import { NEUTRAL, type Mission, type MissionKind, type World } from './types.ts';
 
 export const MISSIONS: MissionKind[] = ['extraction', 'heist', 'data', 'haul', 'relocation', 'lifeline'];
 
 const DRAWS = 160;
 const REACH = 750;
-
-const none = (): Goods => ({ money: 0, food: 0, fuel: 0, metal: 0 });
 
 function emptyWorld(city: City, seed: number, names: string[], bal: Balance): World {
   return {
@@ -169,7 +167,7 @@ function dealMission(sim: Sim, kind: MissionKind, homes: number[], p: number, us
 
 function dealGuards(sim: Sim, homes: number[]): void {
   const { city, world, bal } = sim;
-  const count = city.sites.map((s) => (s.kind === 'police' || s.kind === 'gov' || s.kind === 'museum' ? 1 : 0));
+  const count = city.sites.map((s): number => (s.kind === 'police' || s.kind === 'gov' || s.kind === 'museum' ? 1 : 0));
   for (const { mission } of world.players) {
     const n = bal.missions.guards[mission.kind] ?? 0;
     const at = mission.kind === 'heist' ? mission.sites.slice(0, 1) : mission.sites.slice(0, 3);

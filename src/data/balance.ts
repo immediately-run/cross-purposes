@@ -58,10 +58,14 @@ export const BALANCE = {
 
   economy: {
     vanLoad: 50,
+    /** Cash is light. */
+    vanMoney: 80,
     loadSeconds: 5,
     unloadSeconds: 3,
     siteStock: 500,
-    refillPerSecond: 0.6,
+    refill: goods(1.1, 0.6, 0.6, 0.6),
+    /** What a headquarters brings in a second by itself, so that nobody is ever stuck. */
+    hqIncome: goods(0.7, 0.5, 0.2, 0.3),
     vansPerDepot: 4,
     crews: 4,
     /** Share of a shipment a tap takes, and of a destroyed van's load its attacker takes. */

@@ -6,8 +6,8 @@ import { canHit, soldiers, stepCombat } from './combat.ts';
 import { deliver, haulFor, stepEnd, stepMissions } from './missions.ts';
 import { advance, ahead, findWay, headFor, teamSpeed, travelOf } from './network.ts';
 import { stepCommand, stepSight } from './sight.ts';
-import { calmFor, onFoot, refreshNetwork, STEP, tell, undercover, type Sim } from './sim.ts';
-import { NEUTRAL, type Job, type Member, type Route, type Site, type Team, type TeamUnit, type UnitKind, type Worker } from './types.ts';
+import { calmFor, onFoot, pay, refreshNetwork, STEP, tell, undercover, type Sim } from './sim.ts';
+import { NEUTRAL, type Job, type Member, type Resource, type Route, type Site, type Team, type TeamUnit, type UnitKind, type Worker } from './types.ts';
 
 const HALF = 5;
 
@@ -153,13 +153,15 @@ function canTake(sim: Sim, t: Team, s: Site): boolean {
 
 function stepSites(sim: Sim): void {
   const { world, bal } = sim;
-  const { siteStock, refillPerSecond } = bal.economy;
+  const { siteStock, refill } = bal.economy;
   const half = HALF * STEP;
   const inside = new Map<number, Team[]>();
   for (const t of world.teams) if (t.inside >= 0) inside.set(t.inside, [...(inside.get(t.inside) ?? []), t]);
 
   world.sites.forEach((s, i) => {
-    if (s.stock < siteStock) s.stock = Math.min(siteStock, s.stock + refillPerSecond * half);
+    if (s.facility === 'hq' && s.owner !== NEUTRAL) pay(world.players[s.owner].goods, bal.economy.hqIncome, half);
+    const { kind } = sim.city.sites[i];
+    if (isResource(kind) && s.stock < siteStock) s.stock = Math.min(siteStock, s.stock + refill[kind] * half);
     if (s.queue.length > 0 && s.owner !== NEUTRAL) {
       s.queue[0].left -= half;
       if (s.queue[0].left <= 0) spawn(sim, i, s.queue.shift()!.unit);
@@ -221,7 +223,7 @@ function take(sim: Sim, i: number, by: number): void {
   }
 }
 
-export const isResource = (kind: string): boolean => kind === 'money' || kind === 'food' || kind === 'fuel' || kind === 'metal';
+export const isResource = (kind: string): kind is Resource => kind === 'money' || kind === 'food' || kind === 'fuel' || kind === 'metal';
 
 export function nearestDepot(sim: Sim, player: number, site: number): number {
   const { world, city } = sim;
@@ -369,7 +371,7 @@ function stepVan(sim: Sim, w: Worker): void {
         w.load = bal.economy.vanLoad;
         goods[w.res] -= w.load;
       } else {
-        w.load = Math.floor(Math.min(bal.economy.vanLoad, site.stock));
+        w.load = Math.floor(Math.min(w.res === 'money' ? bal.economy.vanMoney : bal.economy.vanLoad, site.stock));
         site.stock -= w.load;
       }
       w.state = send(sim, w, city.sites[route!.to].node) ? 'back' : 'idle';

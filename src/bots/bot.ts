@@ -51,12 +51,14 @@ export interface Bot {
   next: number;
   /** When each team was last given something to do. */
   told: Record<number, number>;
+  /** Guards it knows of or reckons with: strength by site. */
+  guards: Record<number, number>;
   /** Careful play on behalf of a person who is away. */
   caretaker: boolean;
 }
 
 export const createBot = (style: Style, pace: number, ban: Ban = {}, caretaker = false): Bot => ({
-  style, pace, ban, next: 10, told: {}, caretaker,
+  style, pace, ban, next: 10, told: {}, guards: {}, caretaker,
 });
 
 const has = (goods: Goods, cost: Goods): boolean =>
@@ -160,7 +162,7 @@ class Mind {
   }
 
   /** Whether a team can be sent somewhere without undoing an order it was just given. */
-  private idle(t: TeamView & { own: OwnTeam }, patience = 25): boolean {
+  private idle(t: TeamView & { own: OwnTeam }, patience = 260): boolean {
     if (t.own.orders.length === 0) return true;
     const o = t.own.orders[0];
     if (o.t === 'go' && o.site >= 0 && t.inside === o.site) {
@@ -169,10 +171,12 @@ class Mind {
       if (t.own.work > 0 || (s.taker === this.v.me && s.taking > 0)) return false;
       return s.owner === this.v.me || (this.v.tick - (this.bot.told[t.id] ?? 0)) / 10 > 45;
     }
-    return (this.v.tick - (this.bot.told[t.id] ?? -1e6)) / 10 > patience * 5;
+    return (this.v.tick - (this.bot.told[t.id] ?? -1e6)) / 10 > patience;
   }
 
   private hasHead = (t: TeamView): boolean => t.kinds.includes('head');
+  /** Whether it can take a building: trucks and armour cannot. */
+  private takes = (t: TeamView): boolean => t.cargo === 0 && !this.hasHead(t) && t.kinds.some((k) => k !== 'truck' && k !== 'armour') && !(this.v.mission.kind === 'heist' && t.kinds.includes('truck'));
   private agents = (t: TeamView): boolean => t.kinds.every((k) => k === 'agent');
   private fighters = (t: TeamView): boolean => !this.hasHead(t) && t.kinds.some((k) => this.bal.units[k].dps >= 8);
 
@@ -183,8 +187,13 @@ class Mind {
     return sum;
   }
 
+  /** What it saw last, or what a building of the kind usually has. */
   private guards(site: number): number {
-    return this.v.teams.reduce((n, t) => n + (t.owner === NEUTRAL && t.inside === site ? strength(this.bal, t) : 0), 0);
+    if (this.v.sites[site].seen) {
+      this.bot.guards[site] = this.v.teams.reduce((n, t) => n + (t.owner === NEUTRAL && t.inside === site ? strength(this.bal, t) : 0), 0);
+    }
+    const { kind } = this.city.sites[site];
+    return this.bot.guards[site] ?? (kind === 'police' || kind === 'gov' || kind === 'museum' ? 1 : 0);
   }
 
   private go(score: number, t: TeamView & { own: OwnTeam }, site: number): void {
@@ -200,8 +209,11 @@ class Mind {
     const goods = (Object.keys(v.goods) as Resource[]);
     const count = (r: Resource) => this.owned.filter((s) => s.kind === r && !v.sites[s.id].facility).length;
     const enough = this.owned.filter((s) => goods.includes(s.kind as Resource)).length / this.taste.sites;
+    // Spread out while there is nobody to fight.
+    const first = this.mine.find((t) => this.fighters(t) && t.kinds.length > 1);
+    if (this.time < 60 && first && this.mine.length < 5) this.want(3, { t: 'split', team: first.id, members: [0] });
     for (const t of this.mine) {
-      if (this.hasHead(t) || !this.idle(t) || (this.agents(t) && this.missionNeedsAgents())) continue;
+      if (!this.takes(t) || !this.idle(t) || (this.agents(t) && this.missionNeedsAgents())) continue;
       for (const s of city.sites) {
         const known = v.sites[s.id];
         if (known.owner !== NEUTRAL || !goods.includes(s.kind as Resource)) continue;
@@ -209,7 +221,7 @@ class Mind {
         const fromHome = distance(at.x, at.y, this.home.x, this.home.y);
         if (fromHome > 1700 || this.mine.some((o) => o !== t && o.own.orders[0]?.t === 'go' && (o.own.orders[0] as { site: number }).site === s.id)) continue;
         const way = distance(t.x, t.y, at.x, at.y);
-        const short = 1 + 1.2 / (1 + count(s.kind as Resource)) + (v.goods[s.kind as Resource] < 100 ? 0.4 : 0) + (s.kind === v.mission.res && v.mission.need > 1 && count(s.kind as Resource) < 3 ? 0.6 : 0);
+        const short = 1 + 1.2 / (1 + count(s.kind as Resource)) + (v.goods[s.kind as Resource] < 100 ? 0.8 : 0) + (s.kind === v.mission.res && v.mission.need > 1 && count(s.kind as Resource) < 3 ? 0.6 : 0);
         this.go((short * 1.5 * (1.2 - Math.min(1, enough) * 0.75)) / (1 + way / 500 + fromHome / 900) - this.danger(at.x, at.y, 250) * 0.1, t, s.id);
       }
     }
@@ -340,7 +352,7 @@ class Mind {
     if (best >= 0 && top > -0.9) return;
     // Nothing suitable yet: go and take something.
     for (const t of this.mine) {
-      if (this.hasHead(t) || !this.idle(t)) continue;
+      if (!this.takes(t) || !this.idle(t)) continue;
       for (const s of this.city.sites) {
         if (v.sites[s.id].owner !== NEUTRAL || (!cheapIn.includes(s.kind) && s.kind in v.goods) || this.guards(s.id) > strength(bal, t) * 0.7) continue;
         const at = this.at(s.id);
@@ -362,7 +374,7 @@ class Mind {
     const send = (site: number, score: number, fit: (t: TeamView) => boolean, power = 0) => {
       for (const t of this.mine) {
         if (!fit(t) || (this.bot.ban.blind ? false : strength(bal, t) < power)) continue;
-        if (!this.idle(t, 12) && t.own.orders[0]?.t === 'go') continue;
+        if (!this.idle(t, m.stage === 2 ? 40 : 200)) continue;
         this.go(score * near(t, site) * (0.8 + Math.min(0.4, strength(bal, t) * 0.05)), t, site);
       }
     };
@@ -386,7 +398,7 @@ class Mind {
     }
     /** Take and keep a site; send somebody back if it is threatened. */
     const hold = (site: number, score: number) => {
-      if (!own(site)) send(site, score, (t) => !this.hasHead(t) && (this.fighters(t) || v.sites[site].owner === NEUTRAL), this.guards(site) * 0.9);
+      if (!own(site)) send(site, score, (t) => this.takes(t) && (this.fighters(t) || v.sites[site].owner === NEUTRAL), this.guards(site) * 0.9);
     };
     switch (m.kind) {
       case 'extraction':
@@ -399,10 +411,10 @@ class Mind {
       case 'heist': {
         const [from] = m.sites;
         const truck = this.mine.find((t) => t.kinds.includes('truck'));
-        const strong = Math.max(this.guards(from), 2.2);
-        const clear = v.sites[from].owner === v.me || (v.sites[from].seen && this.guards(from) === 0);
+        const strong = this.bot.guards[from] ?? 3;
+        const clear = v.sites[from].owner === v.me || this.guards(from) === 0;
         if (!clear) send(from, urge, (t) => this.fighters(t), strong * 1.1);
-        else if (truck && this.idle(truck, 8)) this.go(urge * 2, truck, from);
+        else if (truck && this.idle(truck, 30)) this.go(urge * 2, truck, from);
         if (clear) send(from, urge * 0.5, (t) => this.fighters(t) && t !== truck);
         return;
       }
@@ -423,7 +435,7 @@ class Mind {
       case 'haul':
       case 'relocation': {
         const [goal] = m.sites;
-        hold(goal, urge * 1.3);
+        hold(goal, urge * 2);
         if (m.kind === 'relocation' && m.stage === 2) {
           const head = this.mine.find(this.hasHead);
           if (head) this.go(5, head, goal);
@@ -435,8 +447,8 @@ class Mind {
       }
       case 'lifeline': {
         const [a, b] = m.sites;
-        hold(a, urge * 1.3);
-        hold(b, urge * 1.3);
+        hold(a, urge * 1.8);
+        hold(b, urge * 1.8);
         if (m.stage === 1 && own(a) && own(b) && !v.jobs.some((j) => j.link === 'track' || j.link === 'tunnel')) {
           this.want(3, { t: 'link', kind: 'track', a: city.sites[a].node, b: city.sites[b].node });
         }
@@ -468,7 +480,8 @@ class Mind {
     for (const t of this.mine) {
       if (!this.fighters(t) || t.cargo > 0) continue;
       const mine = strength(bal, t);
-      if (this.idle(t, 15)) {
+      const free = this.idle(t);
+      if (this.idle(t, 45)) {
         // Somebody is about to win: be there.
         for (const { player, site } of v.alarms) {
           if (player === v.me) continue;
@@ -476,11 +489,14 @@ class Mind {
           const d = distance(t.x, t.y, at.x, at.y);
           if (t.inside !== site) this.go((taste.spoil * 2.2) / (1 + d / 1600) - this.danger(at.x, at.y, 200) / (mine * 6 + 1), t, site);
         }
+      }
+      if (free) {
         for (const s of this.city.sites) {
           const known = v.sites[s.id];
           if (known.owner === NEUTRAL || known.owner === v.me) continue;
           const at = this.at(s.id);
           const d = distance(t.x, t.y, at.x, at.y);
+          if (!this.takes(t)) continue;
           const worth = known.facility === 'hq' ? taste.hunt * 1.6 : known.facility ? taste.raid * 1.1 : taste.raid;
           this.go((bold * worth) / (1 + d / 900) - this.danger(at.x, at.y, 220) / (mine * 4 + 1), t, s.id);
         }
