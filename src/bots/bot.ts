@@ -138,6 +138,7 @@ class Mind {
     this.produce();
     this.convert();
     this.mission();
+    this.works();
     if (!this.bot.caretaker && !this.bot.ban.blind) this.contest();
     this.defend();
     this.safeHead();
@@ -149,7 +150,7 @@ class Mind {
     const t = this.mine.find((o) => o.id === team);
     if (!t) return 0;
     const into = c.t === 'merge' ? this.mine.find((o) => o.id === c.into) : null;
-    const node = c.t === 'go' ? (c.site >= 0 ? this.city.sites[c.site].node : c.node) : -1;
+    const node = c.t === 'go' ? (c.site >= 0 ? this.city.sites[c.site].node : c.node) : c.t === 'cut' ? this.city.bridgeNodes[c.bridge - 1]?.[0] : -1;
     const to = into ?? this.city.nodes[node];
     const speed = Math.min(...t.kinds.map((k) => this.bal.units[k].speed));
     return to ? (distance(t.x, t.y, to.x, to.y) * 1.45) / speed + 25 : 40;
@@ -528,6 +529,64 @@ class Mind {
     this.want(urge * 2, { t: 'route', from, to });
   }
 
+  // ---- bridges, tunnels and blocks
+
+  private works(): void {
+    const { v, city, bal, taste } = this;
+    const m = v.mission;
+    const bankOf = (site: number) => city.bank[city.sites[site].node];
+    const base = this.hq();
+    if (base < 0) return;
+    const goals = m.sites.filter((s) => !m.done.includes(s));
+    const crossing = v.routes.filter((r) => bankOf(r.from) !== bankOf(r.to));
+    const across = crossing.length > 0 || goals.some((s) => bankOf(s) !== bankOf(base));
+    const down = v.bridges.flatMap((hp, i) => (hp <= 0 ? [i + 1] : []));
+    const free = v.crews[0] > v.jobs.length;
+    if (across && down.length > 0 && free && v.goods.metal >= bal.bridge.repairMetal && !v.jobs.some((j) => j.kind === 'repair')) {
+      this.want(down.length === v.bridges.length ? 2.4 : 0.5 * taste.build, { t: 'repair', bridge: down[0] });
+    }
+    if (this.bot.ban.links || !free) return;
+    // A private way under the river for the longest detour we have.
+    if (taste.build > 0.4 && !v.jobs.some((j) => j.kind === 'link')) {
+      for (const r of crossing) {
+        const d = length(city, r);
+        if (d > bal.links.tunnel.max || !this.spare({ money: 0, food: 0, fuel: 0, metal: (bal.links.tunnel.metal * d) / 100 + 60 })) continue;
+        const [a, b] = [city.sites[r.from].node, city.sites[r.to].node];
+        if (!v.links.some((l) => l.kind === 'tunnel' && l.a === a && l.b === b)) this.want(1.1 * taste.build, { t: 'link', kind: 'tunnel', a, b });
+      }
+    }
+    // Close the street in front of where everybody will come.
+    if (m.stage === 2 && taste.build > 0.4 && this.spare({ money: 0, food: 0, fuel: 0, metal: bal.links.block.metal + 60 })) {
+      const goal = m.kind === 'lifeline' || m.kind === 'heist' ? m.sites[1] : m.kind === 'data' || m.kind === 'extraction' ? m.sites[3] : m.sites[0];
+      const a = city.sites[goal].node;
+      const blocks = v.links.filter((l) => l.kind === 'block' && l.a === a).length + v.jobs.filter((j) => j.link === 'block').length;
+      const rival = v.sites.findIndex((s) => s.owner >= 0 && s.owner !== v.me && s.facility === 'hq');
+      if (blocks < 1 && rival >= 0) this.want(0.9 * taste.build, { t: 'link', kind: 'block', a, b: city.sites[rival].node });
+    }
+  }
+
+  /** Cut a bridge that a rival in its last stage has to cross. */
+  private cutOff(): void {
+    const { v, city, taste } = this;
+    if (this.bot.ban.links) return;
+    for (const { player, site } of v.alarms) {
+      if (player === v.me) continue;
+      const base = v.sites.findIndex((s) => s.owner === player && s.facility === 'hq');
+      const node = city.sites[site].node;
+      if (base < 0 || city.bank[city.sites[base].node] === city.bank[node]) continue;
+      for (const t of this.mine) {
+        if (!t.kinds.includes('breachers') || t.cargo > 0 || !this.idle(t, 60) || t.own.orders[0]?.t === 'cut') continue;
+        v.bridges.forEach((hp, i) => {
+          if (hp <= 0) return;
+          const at = city.nodes[city.bridgeNodes[i][0]];
+          const d = distance(t.x, t.y, at.x, at.y);
+          const near = distance(at.x, at.y, city.nodes[node].x, city.nodes[node].y);
+          this.want((taste.spoil * 1.6) / (1 + d / 900 + near / 1800), { t: 'cut', team: t.id, bridge: i + 1, edge: -1 }, t.id);
+        });
+      }
+    }
+  }
+
   // ---- rivals
 
   private contest(): void {
@@ -582,7 +641,7 @@ class Mind {
         this.go((known.facility === 'hq' || known.facility === 'depot' ? 1.2 : s.kind in v.goods ? 0.7 : 0) / (1 + d / 1200), t, s.id);
       }
     }
-    // Close the bridge a rival's last stage depends on.
+    this.cutOff();
     if (!this.bot.ban.links && taste.build > 0.4) {
       if (v.goods.metal > 400 && v.routes.length > 3) this.express();
     }

@@ -58,6 +58,7 @@ export function speedOn(sim: Sim, id: number, player: number, travel: Travel, sp
 let cost = new Float64Array(0);
 let via = new Int32Array(0);
 let stamp = new Int32Array(0);
+let done = new Int32Array(0);
 let round = 0;
 const heapKey: number[] = [];
 const heapNode: number[] = [];
@@ -112,6 +113,7 @@ export function findWay(sim: Sim, from: number, to: number, player: number, trav
     cost = new Float64Array(city.nodes.length);
     via = new Int32Array(city.nodes.length);
     stamp = new Int32Array(city.nodes.length);
+    done = new Int32Array(city.nodes.length);
   }
   round++;
   heapKey.length = 0;
@@ -123,12 +125,11 @@ export function findWay(sim: Sim, from: number, to: number, player: number, trav
   stamp[from] = round;
   via[from] = -1;
   push(guess(from), from);
-  const done = new Set<number>();
   while (heapKey.length > 0) {
     const n = pop();
-    if (done.has(n)) continue;
+    if (done[n] === round) continue;
     if (n === to) break;
-    done.add(n);
+    done[n] = round;
     const more = net.linkAround.get(n);
     const count = city.around[n].length + (more?.length ?? 0);
     for (let k = 0; k < count; k++) {

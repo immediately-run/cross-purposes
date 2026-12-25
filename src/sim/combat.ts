@@ -19,7 +19,8 @@ export function canHit(sim: Sim, a: Team, b: Team): boolean {
   const together = a.inside >= 0 && a.inside === b.inside;
   if (a.owner === NEUTRAL || b.owner === NEUTRAL) {
     // Guards mind their own building: a fight starts when somebody comes for it.
-    const [guard, other] = a.owner === NEUTRAL ? [a, b] : [b, a];
+    const guard = a.owner === NEUTRAL ? a : b;
+    const other = guard === a ? b : a;
     if (undercover(sim.world, other)) return false;
     return together || (other.edge < 0 && other.node === guard.node && other.orders[0]?.t === 'go' && other.orders[0].site === guard.inside);
   }
