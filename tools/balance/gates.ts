@@ -1,5 +1,6 @@
 // The release gates of SPEC §9.4 on seeds the fitting never saw:
-// `node tools/balance/gates.ts [fair|styles|limits|fights] [matches]`. One group at a time, or all.
+// `node tools/balance/gates.ts [fair|styles|limits|fights] [matches] [first seed]`. One group at a time, or all;
+// `limits:armour,agents` runs only the limits with these words in their names.
 import { STYLES, type Ban, type Style } from '../../src/bots/bot.ts';
 import { BALANCE } from '../../src/data/balance.ts';
 import { MISSIONS } from '../../src/sim/dealer.ts';
@@ -7,9 +8,10 @@ import type { MissionKind } from '../../src/sim/types.ts';
 import { fight } from './fight.ts';
 import { playAll, type Game, type Result } from './pool.ts';
 
-const group = process.argv[2] ?? 'all';
+const [group, only] = (process.argv[2] ?? 'all').split(':');
 const size = Number(process.argv[3] ?? 0);
-const FRESH = 50_000_000;
+/** Matches that were looked at while changing the rules are not fresh any more: move on after each round. */
+const FRESH = Number(process.argv[4] ?? 90_000_000);
 
 const pct = (n: number): string => `${(100 * n).toFixed(1)}%`;
 const say = (gate: string, ok: boolean, text: string): void => console.log(`${ok ? 'pass' : 'FAIL'}  ${gate.padEnd(5)} ${text}`);
@@ -81,6 +83,7 @@ async function styles(count: number): Promise<void> {
 async function limits(count: number): Promise<void> {
   const style = (i: number): Style => STYLES[i % 6];
   const without = async (gate: string, name: string, ban: Ban, low: number, high: number, kinds?: MissionKind[]) => {
+    if (only && !only.split(',').some((o) => name.includes(o))) return;
     const w = await duels(count, (i) => ({ style: style(i), ban }), (i) => ({ style: style(i) }), kinds);
     say(gate, within(w, low, high), `without ${name}: wins ${pct(w)} (${about(w, count)}), wanted ${pct(low)} to ${pct(high)}`);
   };
@@ -91,6 +94,7 @@ async function limits(count: number): Promise<void> {
   await without('B-4', 'lieutenants', { units: ['lieutenant'] }, 0.3, 0.47);
   await without('B-5', 'building or cutting', { links: true }, 0.3, 0.47);
   await without('B-7', 'looking at rivals', { blind: true }, 0, 0.4);
+  if (only && !only.includes('orders')) return;
   const fast = await duels(count, (i) => ({ style: style(i), pace: 40 }), (i) => ({ style: style(i), pace: 15 }));
   say('B-12', fast <= 0.6, `40 orders a minute against 15: wins ${pct(fast)} (${about(fast, count)})`);
 }

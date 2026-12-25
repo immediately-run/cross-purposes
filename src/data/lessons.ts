@@ -37,6 +37,8 @@ export function lessonOf(view: View, picked: boolean, opened: boolean): Lesson |
   if (view.vans[1] < 8 && !view.jobs.some((j) => j.facility === 'depot')) {
     return { icon: 'depot', text: 'You have all the vans one headquarters can handle. Turn a building into a depot, best near your mission, and make more.' };
   }
+  const road = view.links.some((l) => l.kind === 'express') || view.jobs.some((j) => j.kind === 'link');
+  if (!road && view.goods.metal > 180) return { icon: 'express', text: 'Vans go twice as fast on an express road. Tap the hammer, choose the road, then tap your headquarters and the meeting place.' };
   if (view.mission.stage < 2) return { icon: 'haul', text: 'Keep the goods coming: more vans, more sites. Soon everybody will know where you deliver, so put soldiers there.' };
   return null;
 }

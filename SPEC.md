@@ -235,8 +235,8 @@ in [§9.2](#92-pricing-units).
 |---|---|---|---|
 | Builder | **Crew** | headquarters, workshop | Works through your list of building jobs by itself. Up to four |
 | Soldier | **Rifles** | headquarters, barracks | General infantry, holds buildings |
-| Soldier | **Breachers** | barracks | Strong against vehicles; the only ones who can cut bridges and links |
-| Soldier | **Armoured car** | garage | Fast and strong against infantry; cannot go indoors. Costs 3 command |
+| Soldier | **Breachers** | barracks | Strong against vehicles; walls do not protect against them; the only ones who can cut bridges and links |
+| Soldier | **Armoured car** | garage | Fast and strong against infantry; cannot go indoors. Costs 2 command |
 | Soldier | **Agent** | safe house | Unseen beyond 60 m, unless just in a fight; works in guarded buildings; taps rivals' sites |
 | Leader | **Lieutenant** | safe house | Passes your orders on over a distance, +4 command |
 | Leader | **Head** | – | The king. Root of the command network. Can ride in a truck |
@@ -253,7 +253,7 @@ Rifles. Counters are meant to be *soft*: the losing side comes out even by payin
 - **R-17** Disconnected teams still obey, but orders arrive 4 seconds late and you don't see what
   they see, only their own progress. Teams that cannot be controlled at all were rejected as
   frustrating rather than tactical.
-- Command points cap army size: 12 from the Head, 4 per Lieutenant, 24 at most. That is few enough
+- Command points cap army size: 6 from the Head, 4 per Lieutenant, 24 at most. That is few enough
   to follow on a phone. Vans are limited by depots instead.
 
 So killing Lieutenants is a real strategy, and the Head faces a real choice between safe and useful.
@@ -263,7 +263,8 @@ So killing Lieutenants is a real strategy, and the Head faces a real choice betw
 - **R-18** Range is 90 m, or 130 m from inside a building. Fire needs line of sight, and buildings
   block it. Most fighting therefore happens along streets, at corners and across the river. At most
   four members of a team can fire at once.
-- **R-19** Units inside a building take half damage. Clearing it takes superior numbers.
+- **R-19** Units inside a building take half damage, except from Breachers. Clearing it otherwise takes
+  superior numbers.
 - Teams shoot, pick their targets and heal on their own. No unit has an activated ability that needs fast clicking: the
   game should reward plans, not hand speed.
 
@@ -307,7 +308,7 @@ confirm.
 
 | Link | Effect | Notes |
 |---|---|---|
-| Express road | 1.8 times vehicle speed, double capacity | Upgrade of a street. Everyone can use it |
+| Express road | 2.2 times vehicle speed, double capacity | Upgrade of a street. Everyone can use it |
 | Tunnel | A hidden way between any two places up to 750 m apart, also under the river | People and vans only. Rivals see it only from close by |
 | Track | A very fast way along the streets between two of your sites | People and vans only, only the owner's |
 | Pontoon bridge | A new river crossing | Slow and weak. Everyone can use it |
@@ -316,7 +317,7 @@ confirm.
 **Sabotage and diversion**
 
 - **R-23** Breachers can cut a bridge or link. A Crew can repair a bridge.
-- **R-24** An Agent alone in a rival's resource site **taps** it after 30 s. From then on a quarter of
+- **R-24** An Agent alone in a rival's resource site **taps** it after 30 s. From then on 40% of
   what leaves it goes to the tapper, until the owner's soldiers go in and find the tap.
 - The metro is a fast way for people between neighbouring stations you control. Two lines run under
   the river.

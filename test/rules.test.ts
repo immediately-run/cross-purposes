@@ -4,7 +4,9 @@ import { BALANCE } from '../src/data/balance.ts';
 import { command } from '../src/sim/commands.ts';
 import { findWay } from '../src/sim/network.ts';
 import { refreshNetwork } from '../src/sim/sim.ts';
+import { stepCombat } from '../src/sim/combat.ts';
 import { newTeam } from '../src/sim/make.ts';
+import { stepSight } from '../src/sim/sight.ts';
 import { NEUTRAL, type Command } from '../src/sim/types.ts';
 import { viewFor } from '../src/sim/view.ts';
 import { city, match, put, run, teamOf } from './helpers.ts';
@@ -52,7 +54,7 @@ test('with six teams in use a new soldier waits, and a van passes', () => {
   const sim = match();
   const hq = sim.world.sites.findIndex((s) => s.owner === 0);
   const away = city.sites[freeSite(sim)].node;
-  while (sim.world.teams.filter((t) => t.owner === 0).length < 6) newTeam(sim, 0, away, [{ kind: 'rifles', hp: 100 }]);
+  while (sim.world.teams.filter((t) => t.owner === 0).length < 6) newTeam(sim, 0, away, [{ kind: 'lieutenant', hp: 100 }]);
   teamOf(sim, 0, 'rifles').inside = -1;
   const guard = sim.world.teams.filter((t) => t.owner === 0);
   for (const t of guard) if (!t.members.some((m) => m.kind === 'head')) t.inside = -1;
@@ -66,6 +68,26 @@ test('with six teams in use a new soldier waits, and a van passes', () => {
   sim.world.teams = sim.world.teams.filter((t) => t !== guard[5]);
   run(sim, 2);
   assert.equal(sim.world.sites[hq].queue.length, 0);
+});
+
+test('walls protect people indoors, but not from breachers', () => {
+  const hurt = (kind: 'rifles' | 'breachers'): number => {
+    const sim = match();
+    sim.world.teams = [];
+    const site = freeSite(sim);
+    const { node } = city.sites[site];
+    const prey = newTeam(sim, 1, node, [{ kind: 'lieutenant', hp: 1000 }]);
+    prey.inside = site;
+    newTeam(sim, 0, node, [{ kind, hp: 1000 }]);
+    for (let i = 0; i < 20; i++) {
+      sim.world.tick += 5;
+      stepSight(sim);
+      stepCombat(sim);
+    }
+    return (1000 - prey.members[0].hp) / sim.bal.units[kind].dps;
+  };
+  assert.ok(hurt('rifles') > 0);
+  assert.ok(Math.abs(hurt('breachers') / hurt('rifles') - 1 / 0.5) < 0.05);
 });
 
 test('cutting every bridge splits the city, and tunnels do not care', () => {

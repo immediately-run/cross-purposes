@@ -83,7 +83,7 @@ export function stepCombat(sim: Sim): void {
       // Everybody goes for what they are good against, and otherwise for whoever is in front.
       let pick = target.members[Math.floor(random(world) * target.members.length)];
       for (const n of target.members) if (versus(sim, m.kind, n.kind) > versus(sim, m.kind, pick.kind)) pick = n;
-      const covered = target.inside >= 0 && onFoot(pick.kind) ? bal.combat.cover : 1;
+      const covered = target.inside >= 0 && onFoot(pick.kind) && m.kind !== 'breachers' ? bal.combat.cover : 1;
       hurt(pick, power * versus(sim, m.kind, pick.kind) * covered);
     }
   }

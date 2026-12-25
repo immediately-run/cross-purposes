@@ -60,7 +60,7 @@ export class Table {
     const sim = deal(city, BALANCE, seed, chairs.map((c) => c.name), fixed);
     // The first match is for learning, so there is less to deliver and no hurry.
     if (guided) {
-      sim.world.players[0].mission.need = 600;
+      sim.world.players[0].mission.need = 400;
       sim.world.players[1].mission.need *= 3;
     }
     return new Table(sim, chairs, Math.floor(roll() * 2 ** 31));

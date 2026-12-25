@@ -19,8 +19,8 @@ const goods = (money: number, food: number, fuel: number, metal: number): Goods 
 export const BALANCE = {
   units: {
     rifles: { cost: goods(50, 50, 0, 0), hp: 100, dps: 10, speed: 9, command: 1, time: 14 },
-    breachers: { cost: goods(40, 30, 0, 30), hp: 80, dps: 9, speed: 9, command: 1, time: 16 },
-    armour: { cost: goods(80, 0, 90, 110), hp: 260, dps: 18, speed: 22, command: 3, time: 32 },
+    breachers: { cost: goods(40, 25, 0, 20), hp: 80, dps: 9, speed: 9, command: 1, time: 16 },
+    armour: { cost: goods(80, 0, 80, 90), hp: 260, dps: 18, speed: 22, command: 2, time: 32 },
     agent: { cost: goods(110, 40, 0, 0), hp: 60, dps: 4, speed: 10, command: 1, time: 20 },
     lieutenant: { cost: goods(120, 60, 0, 0), hp: 120, dps: 4, speed: 10, command: 0, time: 26 },
     head: { cost: goods(0, 0, 0, 0), hp: 320, dps: 8, speed: 8, command: 0, time: 0 },
@@ -39,7 +39,7 @@ export const BALANCE = {
   combat: {
     range: 90,
     rangeInside: 130,
-    /** Share of the damage that reaches people inside a building. */
+    /** Share of the damage that reaches people inside a building; breachers do not mind the walls. */
     cover: 0.5,
     /** Members of one team that can shoot along a street at the same time. */
     frontage: 4,
@@ -57,25 +57,25 @@ export const BALANCE = {
   },
 
   economy: {
-    vanLoad: 50,
+    vanLoad: 25,
     /** Cash is light. */
-    vanMoney: 80,
+    vanMoney: 40,
     loadSeconds: 5,
     unloadSeconds: 3,
     siteStock: 500,
-    refill: goods(1.1, 0.6, 0.6, 0.6),
+    refill: goods(1.2, 0.7, 0.7, 0.7),
     /** What a headquarters brings in a second by itself, so that nobody is ever stuck. */
-    hqIncome: goods(0.7, 0.5, 0.2, 0.3),
+    hqIncome: goods(0.3, 0.2, 0.1, 0.1),
     vansPerDepot: 4,
     /** Vans that serve one supply run of a mission at a time. */
     haulVans: 5,
     crews: 4,
     /** Share of a shipment a tap takes, and of a destroyed van's load its attacker takes. */
-    tapShare: 0.25,
+    tapShare: 0.4,
     lootShare: 0.6,
   },
 
-  command: { base: 12, perLieutenant: 4, max: 24, rangeHead: 600, rangeLieutenant: 420, rangeComms: 650, rangeHq: 500, delay: 4 },
+  command: { base: 6, perLieutenant: 4, max: 24, rangeHead: 600, rangeLieutenant: 420, rangeComms: 650, rangeHq: 500, delay: 4 },
 
   sight: { near: 60, far: 170, site: 120 },
 
@@ -99,7 +99,7 @@ export const BALANCE = {
   } as Record<Facility, UnitKind[]>,
 
   links: {
-    express: { metal: 20, seconds: 5, hp: 1, max: 900, speed: 1.8 },
+    express: { metal: 6, seconds: 2, hp: 1, max: 3000, speed: 2.2 },
     tunnel: { metal: 45, seconds: 9, hp: 200, max: 750, speed: 14 },
     track: { metal: 35, seconds: 7, hp: 150, max: 1800, speed: 40 },
     pontoon: { metal: 45, seconds: 8, hp: 260, max: 520, speed: 14 },
@@ -116,7 +116,7 @@ export const BALANCE = {
 
   missions: {
     /** Scales the work of each mission until all take the same time; fitted by simulation. */
-    effort: { extraction: 2.11, heist: 1.36, data: 2.47, haul: 1.52, relocation: 0.72, lifeline: 1.17 } as Record<MissionKind, number>,
+    effort: { extraction: 2.25, heist: 0.9, data: 2.75, haul: 0.97, relocation: 0.83, lifeline: 0.87 } as Record<MissionKind, number>,
     /** Seconds in each hiding place, and at the object with the truck. */
     search: 45,
     load: 20,
@@ -131,7 +131,7 @@ export const BALANCE = {
     /** Seconds the Head must stay in the new headquarters. */
     settle: 60,
     lifelineLoads: 20,
-    guards: { extraction: 3, heist: 3, data: 2 } as Partial<Record<MissionKind, number>>,
+    guards: { extraction: 4, heist: 4, data: 3 } as Partial<Record<MissionKind, number>>,
   },
 
   /** Seconds. */
