@@ -1,6 +1,6 @@
 import type { Command, GameEvent } from '../sim/types.ts';
 import type { View } from '../sim/view.ts';
-import type { LobbyPlayer, Settings } from './protocol.ts';
+import type { FreeSeat, LobbyPlayer, Settings } from './protocol.ts';
 import type { Checkpoint } from './table.ts';
 
 export type Stage = 'connecting' | 'lobby' | 'match' | 'gone';
@@ -21,6 +21,8 @@ export interface SessionUi {
   settings: Settings;
   /** The host has a match running that this phone is not in yet. */
   playing: boolean;
+  /** Seats in that match to come back to. */
+  free: FreeSeat[];
   trouble: 'reconnecting' | 'host-away' | null;
   gone: GoneReason | null;
 }
@@ -41,6 +43,8 @@ export interface Session {
   start: () => void;
   toLobby: () => void;
   setSettings: (settings: Partial<Settings>) => void;
+  /** Guests only: sit down in a free seat of the running match. */
+  takeSeat: (seat: number) => void;
 }
 
 /** Handed from one kind of session to the other when hosting moves. */

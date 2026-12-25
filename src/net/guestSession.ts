@@ -57,7 +57,7 @@ export class GuestSession extends SessionBase implements Session {
   constructor({ room, id, name, epoch, onTakeOver, onNobody }: Options) {
     super({
       stage: 'connecting', isHost: false, solo: false, guided: false, me: id, code: room.code, players: [],
-      settings: { seats: 4, level: 'normal' }, playing: false, trouble: null, gone: null,
+      settings: { seats: 4, level: 'normal' }, playing: false, free: [], trouble: null, gone: null,
     });
     this.name = cleanName(name);
     this.epoch = epoch ?? 0;
@@ -198,6 +198,8 @@ export class GuestSession extends SessionBase implements Session {
 
   send = (c: Command): void => this.say({ t: 'c', c });
 
+  takeSeat = (seat: number): void => this.say({ t: 'seat', seat });
+
   pause = (): void => undefined;
   start = (): void => undefined;
   toLobby = (): void => undefined;
@@ -212,7 +214,7 @@ export class GuestSession extends SessionBase implements Session {
     if (this.ui.trouble === 'host-away') this.update({ trouble: null });
     switch (message.t) {
       case 'lobby': {
-        const { players, settings, playing, epoch } = message;
+        const { players, settings, playing, free, epoch } = message;
         this.joined = true;
         this.epoch = epoch;
         this.known = true;
@@ -223,7 +225,7 @@ export class GuestSession extends SessionBase implements Session {
           this.moves = null;
           this.show(null);
         }
-        this.update({ players, settings, playing, trouble: null, ...(back ? { stage: 'lobby' as const } : {}) });
+        this.update({ players, settings, playing, free, trouble: null, ...(back ? { stage: 'lobby' as const } : {}) });
         return;
       }
       case 'v': {

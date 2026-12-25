@@ -70,3 +70,23 @@ test('every deal can be played: homes apart, sites distinct and within reach', (
     });
   }
 });
+
+test('an away player with a new page gets the same seat, and only that way', () => {
+  const t = table(11);
+  pass(t, 30);
+  const mission = JSON.stringify(t.view(1).mission);
+  assert.equal(t.claim(1, 'new'), null, 'taken while the player is there');
+  assert.equal(t.claim(2, 'new'), null, 'a bot seat is not free');
+  t.setAway('b', true);
+  pass(t, 25);
+  assert.ok(t.chairs[1].bot, 'a caretaker plays meanwhile');
+  assert.deepEqual(t.free(), [{ seat: 1, name: 'Bela' }]);
+  assert.equal(t.claim(1, 'a'), null, 'nobody plays two seats');
+  for (const junk of [-1, 9, '1', null, {}]) assert.equal(t.claim(junk, 'new'), null);
+  assert.equal(t.claim(1, 'new'), 'b');
+  assert.equal(t.chairs[1].bot, null);
+  assert.equal(t.seatOf('new'), 1);
+  assert.equal(t.seatOf('b'), -1);
+  assert.deepEqual(t.free(), []);
+  assert.equal(JSON.parse(mission).kind, t.view(1).mission.kind);
+});

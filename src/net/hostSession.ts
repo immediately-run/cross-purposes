@@ -71,7 +71,7 @@ export class HostSession extends SessionBase implements Session {
     const me: LobbyPlayer = { id, name: cleanName(name), host: true, online: true };
     super({
       stage: 'lobby', isHost: true, solo: room === null, guided, me: id, code: room?.code ?? '', players: [me],
-      settings: settings ?? { seats: guided ? 2 : 4, level: 'normal' }, playing: false, trouble: null, gone: null,
+      settings: settings ?? { seats: guided ? 2 : 4, level: 'normal' }, playing: false, free: [], trouble: null, gone: null,
     });
     this.city = city;
     this.me = me;
@@ -106,7 +106,9 @@ export class HostSession extends SessionBase implements Session {
       return;
     }
     const seated = this.table && this.ui.stage === 'match' ? this.table.seatOf(signal.from) >= 0 : false;
-    if (!known && !seated && this.guests.size + 1 >= MAX_PLAYERS) {
+    // During a match, whoever has dropped out leaves room for coming back with a new page.
+    const others = [...this.guests.values()].filter((g) => g.online || this.ui.stage !== 'match');
+    if (!known && !seated && others.length + 1 >= MAX_PLAYERS) {
       void this.reply(signal, 'full', '');
       return;
     }
@@ -155,6 +157,16 @@ export class HostSession extends SessionBase implements Session {
         guest.allowance--;
         this.table.command(this.table.seatOf(guest.id), message.c);
         return;
+      case 'seat': {
+        const before = guest.online && this.table ? this.table.claim(message.seat, guest.id) : null;
+        if (before === null) return;
+        const old = this.guests.get(before);
+        this.guests.delete(before);
+        old?.link.close();
+        guest.differ.reset();
+        this.shareLobby();
+        return;
+      }
       case 'all':
         guest.differ.reset();
         return;
@@ -212,7 +224,7 @@ export class HostSession extends SessionBase implements Session {
     const others = [...this.guests.values()].filter((g) => g.name);
     const players: LobbyPlayer[] = [this.me, ...others.map(({ id, name, online }) => ({ id, name, online, host: false }))];
     this.update({ players });
-    this.broadcast({ t: 'lobby', players, settings: this.ui.settings, playing: this.ui.stage === 'match', epoch: this.epoch });
+    this.broadcast({ t: 'lobby', players, settings: this.ui.settings, playing: this.ui.stage === 'match', free: this.table?.free() ?? [], epoch: this.epoch });
   }
 
   // ---- time
@@ -321,6 +333,8 @@ export class HostSession extends SessionBase implements Session {
     this.update({ stage: 'match' });
     this.shareLobby();
   };
+
+  takeSeat = (): void => undefined;
 
   toLobby = (): void => {
     this.table = null;

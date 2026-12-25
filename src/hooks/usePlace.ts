@@ -1,3 +1,4 @@
+import { navigate } from '@immediately-run/sdk/routing';
 import { TinkerableContext } from '@immediately-run/sdk/TinkerableContext';
 import { constructOuterUrl } from '@immediately-run/sdk/urlUtils';
 import { use, useCallback } from 'react';
@@ -6,7 +7,7 @@ import { use, useCallback } from 'react';
  * Where the app is. On immediately.run the host tells us through the context; under
  * `vite dev` the context is empty and the browser's own address is the truth.
  */
-export function usePlace(): { path: string; inviteUrl: (code: string) => string } {
+export function usePlace(): { path: string; inviteUrl: (code: string) => string; goTo: (code: string) => void } {
   const { outerHref, navigationState } = use(TinkerableContext);
   const path = navigationState?.sandboxPath ?? window.location.pathname;
 
@@ -20,5 +21,18 @@ export function usePlace(): { path: string; inviteUrl: (code: string) => string 
     },
     [outerHref, navigationState],
   );
-  return { path, inviteUrl };
+
+  /** Put a match into the address, so that a phone which reloads the page finds it again. */
+  const goTo = useCallback(
+    (code: string) => {
+      try {
+        if (navigationState) navigate(`/j/${code}`, { replace: true });
+        else window.history.replaceState(null, '', `/j/${code}`);
+      } catch {
+        // Only the way back after a reload is lost.
+      }
+    },
+    [navigationState],
+  );
+  return { path, inviteUrl, goTo };
 }

@@ -1,14 +1,15 @@
 # Cross Purposes — a logistics strategy game on real city maps
 
-**Status:** final, revised for smartphones as the owner asked · **Updated:** 2026-12-25
+**Status:** built; this describes the game as it is · **Updated:** 2026-12-25
 
 Two to four players run rival organisations in the same real city. Each has a different secret
 mission, and all of them need the same bridges, streets, fuel and buildings. The first map is
 central Budapest, built from OpenStreetMap.
 
-How to read this: **R-n** marks a rule the implementation is tested against. Numbers marked *(start
-value)* are where balancing begins, and the simulator is expected to change them. Everything else is
-a decision, with the reason beside it. The owner's answers are in [§14](#14-the-owners-answers).
+How to read this: **R-n** marks a rule. The numbers behind the rules are in
+[`src/data/balance.ts`](src/data/balance.ts), which decides if the two ever differ. How they were
+reached is in [docs/balance-report.md](docs/balance-report.md). The owner's answers are in
+[§14](#14-the-owners-answers).
 
 ---
 
@@ -23,8 +24,8 @@ uses, dig, bridge and sabotage, and try to finish before anyone works out what y
 **The design bet:** conflict should come from *sharing a network*, not from being told to fight.
 Three rules carry it:
 
-- **R-1** Every pair of players has at least one contested asset: a crossing, a resource cluster or a
-  building that both missions need. The mission dealer guarantees this ([§3.3](#33-the-dealer)).
+- **R-1** Players start close enough to need the same banks, fuel stations and crossings, and their
+  missions lead across each other's ground ([§3.3](#33-the-dealer)).
 - **R-2** Streets have capacity. Your convoy slows theirs, whether or not either of you meant it.
 - **R-3** Your mission is secret until its last stage. Then everyone is told *where*, never *what*.
 
@@ -37,8 +38,8 @@ Three rules carry it:
 
 ### 1.1 Not in version 1
 
-Other cities, ranked play, accounts, chat beyond pings and set phrases, saved games,
-more than four players, playable factions with different units.
+Other cities, ranked play, accounts, chat beyond pings, saved games, replays, more than four
+players, playable factions with different units.
 
 ### 1.2 What playing on a phone decides
 
@@ -78,8 +79,8 @@ What the measurements mean for the design:
   players fight over.
 - **Distances set the speeds.** Typical trips between the main districts are 2–5 km. On foot that is
   minutes; by truck or metro it is not. Transport is therefore worth paying for.
-- **Two players need less room.** Two-player matches use a 3 km wide part of the map that always
-  includes the river *(start value)*, so armies this small still meet.
+- **Two players need less room.** The dealer keeps the nearest rivals within about 2.3 km of each
+  other, so that armies this small still meet.
 - **Pest is richer than Buda** (301 money sites against 60, 83 metal sites against 33). Starts are
   equalised by what is within reach, not by distance on the map.
 
@@ -115,9 +116,8 @@ On a phone 390 pixels wide, a fingertip covers about 44 pixels. Measured against
 |---|---|---|---|
 | City | 3.5 km | 2 px | 38 px |
 | District (normal play) | 700 m | 12 px | 191 px |
-| Street | 220 m | 38 px | 607 px |
 
-Single buildings are too small to tap, so the game is played on about 150 **sites**: real buildings
+Single buildings are too small to tap, so the game is played on 172 **sites**: real buildings
 picked by the script, spread evenly, each with a large marker. A tap selects the nearest one.
 
 - **R-35** Only sites can be taken. A site brings its **block** with it: the ordinary buildings around
@@ -131,7 +131,7 @@ picked by the script, spread evenly, each with a large marker. A tap selects the
 | Hardware, repair, works | tags | metal | 116 |
 | Telecom, post, press | tags | command range, scouting | 48 |
 | Police, fire | tags | cheap barracks | 18 |
-| Museum, gallery | tags | mission targets | 159 |
+| Museum, gallery | tags | mission targets, guarded | 159 |
 | Government | tags | mission targets, guarded | 144 |
 | Station | tags | metro and rail access | the 3 terminals, metro stops |
 
@@ -146,8 +146,8 @@ Fuel is the scarcest by geography. That is a feature: it is the resource to figh
 - **R-7** The first player to complete their mission wins, and the match ends.
 - **R-8** A player whose Head is killed is out. Their buildings turn neutral. If one player is
   left, that player wins.
-- **R-9** At 30:00 the player with the highest mission progress wins. Ties go to the higher value
-  delivered to depots, then to the player who reached that progress first.
+- **R-9** At 30:00 the player with the highest mission progress wins. Ties go to whoever brought more
+  goods home, and a tie in that as well is shared.
 - **R-10** Players who complete in the same tick share the win.
 
 The brief's sentence "multiple players may …" was cut off; R-7 and R-10 are the proposed reading, which the owner left unchanged
@@ -155,44 +155,48 @@ The brief's sentence "multiple players may …" was cut off; R-7 and R-10 are th
 
 ### 3.2 Missions
 
-Every mission has three stages. **Prepare** is quiet. **Act** creates evidence that others can
-find. **Finish** triggers the public alarm of R-3.
+Every mission has three stages. **Prepare** is quiet. **Act** is the work. **Finish** triggers the
+public alarm of R-3.
 
 | Mission | Prepare | Act | Finish (alarm) |
 |---|---|---|---|
-| **Extraction** | Find which of 3 buildings holds the person | Get an Agent or a squad in | Escort them to an exit: a terminal, dock or map edge |
-| **Heist** | Scout a guarded museum; get a truck | Break in, load the object (slow, one truck) | Deliver it to your headquarters |
-| **Data theft** | Control a telecom site | Agents inside 2 of 3 government buildings, 60 s each | Hold the telecom site 90 s while it transmits |
-| **Haul** | Build up stock | Deliver 60% of a set tonnage to a named depot | Deliver the rest |
-| **Relocation** | Take a safe house across the river | Prepare it: 3 supply loads | Move your Head there and hold 60 s |
-| **Lifeline** | Take both end sites | Build a road, tunnel or track link between them | Run 5 full loads across it |
+| **Extraction** | Get a team to three guarded buildings | Search them; the person is in one | Escort them to a station across town |
+| **Heist** | Get a truck | Clear the guards from a museum and load the object | Drive it to the drop, a marked building |
+| **Data theft** | Take a telecom site | Agents inside 2 of 3 guarded buildings copy the archives | Hold the telecom site while the data goes out |
+| **Haul** | Take the drop | Bring it 60% of a set amount of food, fuel or metal | Bring the rest |
+| **Relocation** | Take a building across the river | Supply it with a number of loads | Move your Head there and hold on for a while |
+| **Lifeline** | Take both end sites | Join them with a track or a tunnel | Run full loads from one to the other |
+
+How long each part takes is scaled by one number per mission (`effort`), which the simulation sets
+so that all six are equally hard.
 
 These cover the brief's list: key people, resources, infiltration, theft of data and objects, and
 moving the king. Lifeline is an addition, because otherwise nobody is *required* to build.
 
-- **R-11** A carried person, object or load is dropped, not destroyed, when its carrier dies. Anyone
-  can pick it up, and the owner sees where it is. A rival can delay you but not make your mission
-  impossible.
+- **R-11** A carried person or object is dropped, not destroyed, when its carrier dies. The first team
+  to stand there alone picks it up, and its owner sees where it is. It slows down whoever carries it.
+  A rival can delay you but not make your mission impossible.
 - **R-12** Losing a stage costs that stage's progress, never an earlier stage's.
 
 ### 3.3 The dealer
 
-Missions are generated from the map at the start, not written by hand. The dealer draws start
-positions, missions and target buildings, and rejects the draw until all of these hold:
+Missions are made from the map at the start, not written by hand:
 
-1. **Par time.** Each mission's estimated solo completion time is within ±8% of the others.
-   Distance, tonnage and guards are the levers. The estimate is fitted to simulated games.
-2. **Overlap.** Every pair of players' expected routes shares at least one contested asset (R-1).
-3. **Reach.** Resources within 700 m of each start differ by at most 10%, per resource.
-4. **Variety.** At most two players share a mission type. When two do, it may be the *same* person
-   or object.
+1. **Homes.** Of 160 draws of starting buildings the dealer takes the one whose starts are at least
+   1,100 m apart, no more than 2,300 m from the nearest rival, and most alike in the resources within 750 m.
+2. **Distances.** Each mission's buildings lie at set distances from home and from each other. One
+   of the five best-fitting buildings is taken at random, never within 350 m of a headquarters.
+3. **Variety.** Everybody gets a different kind of mission. In one match of five, two players get the
+   same kind, with different buildings.
+4. **Equal work.** Distances and amounts are fitted so that each kind wins equally often (B-1). The
+   dealer doesn't check individual deals: some are luckier than others.
 
 ### 3.4 Keeping it to 15–30 minutes
 
 | Time | What happens |
 |---|---|
-| 0–4 | Set up. Neutral guards make early raids on headquarters unprofitable |
-| 4–14 | Expand, prepare. Sites near each start run low, which pushes everyone outward |
+| 0–4 | Set up, take the buildings around home |
+| 4–14 | Spread out, prepare. Sites near each start run low, which pushes everyone outward |
 | 14–22 | Missions reach their last stage, alarms start |
 | 22 | **Curfew**: every player's current target area is public, and guards leave |
 | 30 | R-9 decides |
@@ -206,71 +210,71 @@ Four resources, as in the brief. Each has one job, so a shortage tells you what 
 | Resource | Pays for | Short of it? |
 |---|---|---|
 | Money | taking over and converting buildings, a share of everything | take banks |
-| Food | people units | take markets |
-| Fuel | vehicles, metro and rail trips | fight for garages |
-| Metal | building roads, bridges, tunnels, track; vehicles | take workshops |
+| Food | soldiers, agents, leaders, crews | take markets |
+| Fuel | vehicles | fight for fuel stations |
+| Metal | roads, bridges, tunnels, track; vehicles; conversions | take metal works |
 
-- **R-13** Resources are physical until delivered. A Van or Truck loads at a site and drives to one
-  of your depots. Only then can you spend it. Destroy or capture the vehicle and you take the load.
+- **R-13** Resources are physical until delivered. A van loads at a site and drives to a depot of
+  yours. Only then can you spend it. Destroy the van and you take part of the load.
 - **R-14** Delivered stock is one shared pool, usable anywhere. Tracking stock per depot was
   rejected: it adds bookkeeping, and R-13 already makes supply lines matter.
-- **R-15** A site holds a finite stock and refills slowly, to about 25% of its starting rate *(start
-  value)*. There is no safe corner to sit in forever.
-- **R-36** Gathering is one gesture: drag a site's handle to a depot to make a **route**, and free
-  vehicles serve it until you cancel it. Each depot runs up to 4 vehicles *(start value)*. You design routes;
-  you don't direct trips.
-
-**Starting stock** *(start value)*: 400 money, 200 food, 150 fuel, 250 metal.
+- **R-15** A site holds a finite stock and refills slowly. There is no safe corner to sit in forever.
+- **R-36** Gathering needs no orders: a resource site you take starts sending its goods to your
+  nearest depot, and free vans serve it. Tap the site to send them elsewhere. Vans and
+  crews are a pool, not teams. Each depot and the headquarters allow four vans.
+- **R-39** The headquarters brings in a trickle of everything, so nobody is ever stuck.
 
 ---
 
 ## 5. Units
 
-One "unit" is a squad or a vehicle, and units move in teams (§5.3). Costs are in resource points and start from the formula in
-[§9.2](#92-pricing-units). All values are *start values*.
+One "unit" is a squad or a vehicle, and units move in teams (§5.3). Prices started from the formula
+in [§9.2](#92-pricing-units).
 
-| Class | Unit | Cost | Health | Damage/s | Speed m/s | Command | Role |
-|---|---|---|---|---|---|---|---|
-| Builder | **Crew** | 80 | 80 | – | 9 | 1 | Converts buildings, builds and sabotages links |
-| Soldier | **Rifles** | 100 | 100 | 10 | 9 | 1 | General infantry, holds buildings |
-| Soldier | **Breachers** | 100 | 80 | 9 | 9 | 1 | ×3 against vehicles, ×4 against buildings and bridges |
-| Soldier | **Armoured car** | 280 | 260 | 18 | 24 | 3 | Fast; ×1.4 against infantry; cannot enter buildings |
-| Soldier | **Agent** | 150 | 60 | 4 | 10 | 1 | Unseen beyond 60 m; enters guarded buildings; reveals sites |
-| Leader | **Lieutenant** | 180 | 120 | 4 | 10 | 0 | Extends the command network, +4 command |
-| Leader | **Head** | – | 300 | 8 | 7 | 0 | The king. Network root. Can ride in vehicles |
-| Gatherer | **Van** | 70 | 90 | – | 22 | 0 | Carries 20, or one squad |
-| Gatherer | **Truck** | 150 | 160 | – | 17 | 0 | Carries 60, or two squads, or a mission object |
+| Class | Unit | Made in | Role |
+|---|---|---|---|
+| Builder | **Crew** | headquarters, workshop | Works through your list of building jobs by itself. Up to four |
+| Soldier | **Rifles** | headquarters, barracks | General infantry, holds buildings |
+| Soldier | **Breachers** | barracks | Strong against vehicles; the only ones who can cut bridges and links |
+| Soldier | **Armoured car** | garage | Fast and strong against infantry; cannot go indoors. Costs 3 command |
+| Soldier | **Agent** | safe house | Unseen beyond 60 m, unless just in a fight; works in guarded buildings; taps rivals' sites |
+| Leader | **Lieutenant** | safe house | Passes your orders on over a distance, +4 command |
+| Leader | **Head** | – | The king. Root of the command network. Can ride in a truck |
+| Gatherer | **Van** | headquarters, depot, garage | Fetches goods by itself |
+| Gatherer | **Truck** | garage | Seats three squads, or carries a mission's object |
 
-**The counter triangle:** Rifles beat Breachers (×1.5 damage), Breachers beat Armoured cars, Armoured
-cars beat Rifles. At equal cost the start values give strength ratios of about 2.1, 2.2 and 1.4
-under the 1.5-power law of §9.1. Counters are meant to be *soft*: a clear edge, not an automatic win.
+**The counter triangle:** Rifles beat Breachers, Breachers beat Armoured cars, Armoured cars beat
+Rifles. Counters are meant to be *soft*: the losing side comes out even by paying somewhat more (B-6).
 
 ### 5.1 Command
 
-- **R-16** The Head, Lieutenants and telecom sites project command range (500, 350 and 600 m *(start
-  value)*). A unit is **connected** if a chain of overlapping ranges links it to the Head.
-- **R-17** Disconnected units still obey, but orders arrive 4 seconds late and you don't see what
-  they see. Fully uncontrollable units were rejected as frustrating rather than tactical.
-- Command points cap army size: 12 from the Head, 4 per Lieutenant, maximum 24 *(start values)*.
-  Vans and Trucks are limited by depots instead. That is few enough to follow on a phone.
+- **R-16** The Head, Lieutenants, the headquarters and telecom sites have a command range. A team is
+  **connected** if a chain of overlapping ranges links it to the Head.
+- **R-17** Disconnected teams still obey, but orders arrive 4 seconds late and you don't see what
+  they see, only their own progress. Teams that cannot be controlled at all were rejected as
+  frustrating rather than tactical.
+- Command points cap army size: 12 from the Head, 4 per Lieutenant, 24 at most. That is few enough
+  to follow on a phone. Vans are limited by depots instead.
 
 So killing Lieutenants is a real strategy, and the Head faces a real choice between safe and useful.
 
 ### 5.2 Combat
 
 - **R-18** Range is 90 m, or 130 m from inside a building. Fire needs line of sight, and buildings
-  block it. Most fighting therefore happens along streets, at corners and across the river.
-- **R-19** Units inside a building take half damage. Clearing it needs Breachers or superior numbers.
-- Units fight back, take cover in buildings they hold and retreat when told to, on their own. No unit has an activated ability that needs fast clicking: the
+  block it. Most fighting therefore happens along streets, at corners and across the river. At most
+  four members of a team can fire at once.
+- **R-19** Units inside a building take half damage. Clearing it takes superior numbers.
+- Teams shoot, pick their targets and heal on their own. No unit has an activated ability that needs fast clicking: the
   game should reward plans, not hand speed.
 
 ### 5.3 Teams
 
-- **R-37** Every unit belongs to one of at most six teams, shown as large buttons at the bottom of the
-  screen. New units join the team of the building's rally point. Teams can be merged and split.
-- A team moves together at the pace of its slowest member. If vehicles with room are in the team, its
-  squads ride by themselves.
-- A team has a **stance** instead of small orders: *Avoid* (go around fights), *Hold*, *Fight*.
+- **R-37** Every soldier, leader and truck belongs to one of at most six teams of at most six, shown as
+  large buttons at the bottom of the screen. A new unit joins a team of the same trade that waits in its
+  building, or forms a new one. With six teams in use it waits inside until there is room.
+- Teams can be split. One told to join another walks over and joins by itself.
+- A team moves together at the pace of its slowest member. Squads ride in a truck if it has seats for all.
+- A team has one of two **stances**: *Engage*, or *Quiet*, which only shoots back.
 - A team can have a chain of up to four orders, drawn as a line on the map.
 
 ---
@@ -279,42 +283,42 @@ So killing Lieutenants is a real strategy, and the Head faces a real choice betw
 
 ### 6.1 Taking and converting buildings
 
-- **R-20** A soldier squad or Agent inside a neutral site for 10 s takes it. Guarded buildings
-  must be cleared first. An enemy building must be emptied, then held for 20 s.
+- **R-20** A team of people inside a neutral site for 10 s takes it. Guarded buildings must be cleared
+  first. A rival's building must be emptied, then held for 20 s. What it had been converted into is lost.
 - **R-21** Nothing new is built on empty ground. A Crew **converts** a building you control:
 
-| Converted into | Makes | Cheaper (half price, half time) in |
+| Converted into | Makes | Half price and time in |
 |---|---|---|
-| Depot | delivery point | post, stations, markets |
-| Barracks | Rifles, Breachers | police, fire |
-| Garage | Van, Truck, Armoured car | fuel stations, garages, repair shops |
-| Safe house | Agent, Lieutenant; hides the Head | hotels |
-| Workshop | Crew; faster construction | hardware, works |
+| Depot | Vans; goods are delivered here | stations, telecom |
+| Barracks | Rifles, Breachers | police |
+| Garage | Truck, Armoured car, Van | fuel stations |
+| Safe house | Agent, Lieutenant | hotels |
+| Workshop | Crews; all building work goes 1.5 times as fast | metal works |
 
-- **R-22** A controlled site and its block take the owner's colour, plus a distinct
-  pattern, so colour is never the only signal.
+- **R-22** A controlled site and its block take the owner's colour. Its marker also carries the owner's
+  shape, so colour is never the only signal.
 
 ### 6.2 Links
 
 The network is a graph. Builders change the graph, and that is their whole game. To build, pick the
-link type and drag between two points; the game finds the path and shows cost and time before you
+link type and tap both ends; the game finds the path and shows cost and time before you
 confirm.
 
-| Link | Effect | Cost per 100 m | Notes |
-|---|---|---|---|
-| Express road | ×1.8 vehicle speed, double capacity | 25 metal | Upgrade of an existing street. Everyone can use it |
-| Tunnel | New hidden link, including under the river | 60 metal | Squads and Vans only. Seen by Agents and by Crews nearby |
-| Track | Automatic train, 120 per trip | 45 metal | Follows streets, joins stations. Only its owner uses it |
-| Pontoon bridge | New river crossing | 70 metal | 317–378 m of river. Weak |
-| Roadblock | Closes a street to others | 40 metal each | Breachers clear it |
+| Link | Effect | Notes |
+|---|---|---|
+| Express road | 1.8 times vehicle speed, double capacity | Upgrade of a street. Everyone can use it |
+| Tunnel | A hidden way between any two places up to 750 m apart, also under the river | People and vans only. Rivals see it only from close by |
+| Track | A very fast way along the streets between two of your sites | People and vans only, only the owner's |
+| Pontoon bridge | A new river crossing | Slow and weak. Everyone can use it |
+| Roadblock | Closes a street to everybody else | Breachers clear it |
 
 **Sabotage and diversion**
 
-- **R-23** Breachers can cut a bridge or link. A Crew repairs it for half the cost.
-- **R-24** A Crew can **tap** a rival's track or a tunnel for 30 s. From then on a quarter of what
-  passes goes to the tapper, until the owner's Crew finds and removes the tap. The owner sees that
-  deliveries are short, not where.
-- Metro lines work as fast links between stations you control. Two run under the river.
+- **R-23** Breachers can cut a bridge or link. A Crew can repair a bridge.
+- **R-24** An Agent alone in a rival's resource site **taps** it after 30 s. From then on a quarter of
+  what leaves it goes to the tapper, until the owner's soldiers go in and find the tap.
+- The metro is a fast way for people between neighbouring stations you control. Two lines run under
+  the river.
 
 **R-25** Each street carries a limited number of vehicles by class. Above that, speed falls in
 proportion. The four bridges are where this will be felt.
@@ -323,12 +327,11 @@ proportion. The four bridges are where this will be felt.
 
 ## 7. Seeing and hiding
 
-- **R-26** You see what your connected units and buildings see: 150 m along open lines, 60 m
-  otherwise. Buildings you have seen keep their last known colour, dimmed.
+- **R-26** You see what your connected teams, vans and buildings see: teams 170 m and buildings 120 m
+  along open lines, everything within 60 m otherwise. Buildings you have seen keep their last known colour, dimmed.
 - **R-27** The host sends each player only what that player can see. Missions and hidden units never
   reach another player's browser.
-- Evidence: broken doors, tapped tracks and cleared guards stay visible for 3 minutes to anyone who
-  comes past.
+- Whoever is out, and everybody once the match is over, sees everything.
 
 ---
 
@@ -340,17 +343,15 @@ An isometric-style view, with one departure from the classic angle, because of w
 classic 35° with true heights, **38% of street positions are hidden behind buildings**. At a 50°
 camera with heights scaled to 0.35 it is **4%**, and at 0.5 it is 10%.
 
-- Camera 50° above the horizon. Building heights scaled to 0.4. Units behind a building show as a
-  coloured silhouette.
-- Three zoom stops with free zoom between them. **City** is the planning view: links, routes, load and
-  team icons. **District** is normal play. **Street** is for a closer look and is never required.
-- Units never draw smaller than 28 pixels. Zoomed out, a team becomes one icon with a count.
+- Camera 50° above the horizon. Building heights scaled to 0.45. Markers of teams and sites are drawn
+  over the buildings, so nothing hides behind one.
+- Free zoom, and one button that switches between the whole city and where you were. **City** is the
+  planning view, **district** is normal play.
+- Units never draw smaller than 28 pixels. A team is one marker with a count.
 - North stays up. Turning the camera was dropped: it costs a gesture and people lose their bearings.
 - Look: the immediately.run palette. Near-black ground, quiet grey buildings, bright player colours,
   strong enough contrast for daylight.
-- Raw WebGL2, no engine. The whole city is about 200,000 triangles, drawn in tiles so that only what
-  is on screen costs anything. If a phone runs slow or warm, detail and frame rate step down
-  before the game does.
+- Raw WebGL2, no engine. The city is drawn in tiles so that only what is on screen costs anything.
 
 ### 8.2 Layout, phone upright
 
@@ -373,31 +374,31 @@ or go full screen. Held sideways, the bottom bar moves to the right-hand side.
 
 - **R-38** Touch targets are at least 44 pixels. Everything used often is in the lower half.
   Nothing sits on the side edges, where phones detect the back gesture.
+- Panels slide over the map without moving it.
 
 ### 8.3 Touch
 
 | To do this | Do this |
 |---|---|
-| Look around | drag; pinch, or double-tap and slide, to zoom |
+| Look around | drag; pinch or the zoom button; tap the small map |
 | Select a team | tap its button, or tap it on the map |
-| Send it | tap the place. A site, enemy or load offers the fitting actions as buttons |
+| Send it | tap a place, a building or a rival |
 | Chain orders | hold on the place instead of tapping |
-| Make a supply route | tap a site, then drag its route handle to a depot (a plain drag always moves the map) |
-| Build a link | choose it, drag from start to end, confirm |
-| Manage a site | tap it: a sheet slides up with what it can become or make |
-| Undo a mis-tap | an Undo button for 3 seconds after each order |
-| Ping other players | hold on empty ground with nothing selected |
+| Send a site's goods elsewhere | tap the site, choose *Change*, tap a depot |
+| Build a link | choose it, tap both ends, confirm |
+| Manage a site | tap it with no team selected: a sheet slides up with what it can become or make |
+| Take back a mis-tap | Undo, for a few seconds after an order |
+| Ping other players | hold with nothing selected |
 
-A cancelled order costs nothing. Expensive or final actions (cutting a bridge, moving the Head) ask
-once. Important events vibrate where the phone allows it, and always show and sound as well.
+Important events vibrate where the phone allows it, and always show and sound as well.
 
 On a computer the same screen works with a mouse, plus shortcuts: 1–6 for teams, wheel to zoom,
-right-click to send, Escape to cancel.
+right-click to send, space for the whole city, Escape to let go.
 
 ### 8.4 Learning it
 
-A 4-minute guided start against a passive bot, plus one-line hints the first time something matters.
-The mission card always shows the next concrete step.
+A guided first match against one slow bot explains one thing at a time, at the moment it matters. The
+mission line always shows the next concrete step.
 
 ---
 
@@ -426,9 +427,7 @@ come from simulation.
 The rules are a pure TypeScript module with no browser code: same seed and same orders, same match.
 The simulator runs *that same module* without graphics, so what is balanced is what is played.
 
-A probe on this map (480 moving units, target search, 20 game-minutes) took 0.7 s on one core. The
-full rules with bots will cost several times more. At an assumed 4 s per game on 4 cores, about
-3,600 games an hour.
+A match of four bots takes about one second on one core, so four cores play some 14,000 an hour.
 
 **Bots** use the same orders (teams, routes, links) and the same limited sight as people. Six styles: *Rusher*, *Raider*
 (hits supply lines), *Builder*, *Economist*, *Infiltrator*, *Turtle*. Each plays at three speeds that match
@@ -443,7 +442,7 @@ thumbs, not keyboards: 8, 15 and 40 orders a minute.
 | **B-3** No best strategy | 6 × 6 table of styles, and its equilibrium | at least 4 styles in the equilibrium; none above 55% against it |
 | **B-4** Every unit matters | restricted play: one side may not build unit X | the restricted side wins 30–47% (50% would mean X is useless, near 0% that it is compulsory) |
 | **B-5** Every link type matters | restricted play, over the missions where it applies | same band |
-| **B-6** Counters are soft | equal-cost fights on 200 real street corners | the counter wins 65–85% |
+| **B-6** Counters are soft | fights of 1–6 against 1–6 on real street corners | the loser of the pair needs 1.2 to 2 times the money to come out even |
 | **B-7** Scouting matters | restricted play: a bot that ignores what it sees | wins at most 40% |
 | **B-8** Leads matter but don't decide | leader at 10:00, by mission progress and stock | goes on to win 40–60% (4 players, chance is 25%) |
 | **B-9** Length | all games | median 20–24 min, 80% within 15–30, under 10% decided by R-9 |
@@ -452,16 +451,18 @@ thumbs, not keyboards: 8, 15 and 40 orders a minute.
 | **B-12** Thumb speed isn't decisive | the same bot at 40 against 15 orders a minute | the faster one wins at most 60% |
 
 **Sample size.** To know a 25% win rate to ±2 points with 95% confidence takes 1,800 appearances. For
-six missions that is 2,700 four-player games, about 45 minutes at the speed above. The gates use
-seeds the tuning never saw.
+six missions that is 2,700 four-player games. The gates use seeds the tuning never saw.
+
+**B-6 was changed while building.** It first asked for the counter to win 65–85% of equal-cost
+fights. Fights turned out to hold so little luck that it won all of them, whatever the numbers, so the
+test could not tell a soft counter from a hard one. The price of an even fight can.
 
 ### 9.5 Tuning
 
 1. Set prices by formula and check fights alone (B-6).
-2. Fit mission par times, then the economy (B-9).
-3. Search about 25 numbers automatically. The score is the squared distance between the match-up
-   table we get and the one we want, plus penalties for missed gates. Candidates are compared on
-   identical seeds, which removes much of the noise.
+2. Give every mission one number that scales its work, and adjust the six numbers until all missions
+   win equally often in matches of the right length (`tools/balance/fit.ts`).
+3. Test styles, units and links by restricted play, and change rules where a gate fails.
 4. Confirm on fresh seeds. Write the result to `docs/balance-report.md`, failures included.
 
 For scale: the autobalancing paper used 50 games per match-up and 260 rounds of search, about 96
@@ -472,8 +473,7 @@ is far cheaper but makes them easier to outsmart. That trade is why §9.6 exists
 
 Jaffe states the main limit plainly: AI play does not predict human play. The tests show that *my
 bots* find no dominant plan. People may still find one, and no simulation says whether the game is
-fun. So the match summary offers a **replay file** (seed and orders, a few KB) to download, and
-human games can go through the same analysis. Nothing is uploaded.
+fun. That takes people playing it.
 
 ---
 
@@ -491,8 +491,7 @@ is hard.
 | | |
 |---|---|
 | Simulation | 10 steps a second on the host; drawn smoothly at 60 with 150 ms interpolation |
-| To each guest | changes only, in binary; about 7 KB/s with 80 units in view, so about 10 MB of mobile data a match |
-| Host upload | about 0.2 Mbit/s with three guests, about 30 MB a match |
+| To each guest | what has changed in their view, as JSON on the reliable channel; positions on the fast one |
 | From guests | orders, checked by the host for ownership, cost and sight |
 
 **When a phone goes away.** A locked phone, or one that switches to a call, stops running the page. No
@@ -500,11 +499,13 @@ trick keeps it going. The design therefore expects it:
 
 - **R-28** If a guest goes away, their teams finish their orders and then hold. After 20 s a bot plays
   carefully for them: it defends and supplies, but starts no attacks and spends no more than it earns.
-  They take over again the moment they return.
+  They take over again the moment they return. Phones often reload a page they had put to sleep; then
+  the invite link leads back to the match, which offers its free seats by name (*Go on as Anna*).
+  Anybody with the link could take one, which is fine among people who trust each other.
 - **R-29** If the host goes away, the match freezes for everyone for up to 15 s. If the host is back by
   then, it continues.
 - **R-30** Otherwise the longest-connected guest takes over as host, from a copy at most 10 s old. The
-  connections to that stand-in are opened at the start of the match, so the switch takes seconds.
+  others find the new host at a new address made from the same room code.
   The old host returns as a guest. The copy contains everyone's secrets, so a determined cheat
   could read it. The owner was told and left this default in place.
 - Played alone against bots, the match simply pauses.
@@ -534,32 +535,26 @@ so. A real fix needs a paid relay service, which is left out unless the owner wa
 ```
 src/sim/       rules, no browser: world, orders, movement, combat, economy, missions, dealer
 src/bots/      the six styles, using the same orders as players
-src/net/       from Maze raid: room, signalling, link; new: binary protocol, sight filter
-src/render/    WebGL2 scene, camera, picking
-src/input/     touch gestures, plus mouse and keys
-src/ui/        React: menu, lobby, HUD, sheets, mission card, results
-src/data/      units, links, missions, budapest/*.json
-tools/map/     OpenStreetMap → map files
-tools/balance/ simulator, tests B-1 to B-12, tuner, report
+src/net/       from Maze raid: room, signalling, link; new: sessions, handover, what each guest is told
+src/render/    WebGL2 scene, camera, markers, touch
+src/ui/        React: HUD, sheets, mission card, results; src/screens/ holds the full screens
+src/data/      balance.ts, budapest.json, texts
+tools/map/     OpenStreetMap → map file
+tools/balance/ simulator, fitter, gates
 ```
 
-All balance numbers live in `src/data/`, so the tuner and the game read the same file.
+All balance numbers live in `src/data/balance.ts`, which the game, the bots and the simulator share.
 
 ---
 
-## 13. Build order
+## 13. How it is checked
 
-Each step ends with something that can be checked.
-
-| Step | Done when |
+| | |
 |---|---|
-| 1. Map and view | Budapest renders and responds to touch on an emulated phone; **the owner checks speed on a real one** (goal: 60 frames a second on a recent phone, 30 on an older mid-range one) |
-| 2. Rules | A full match runs without graphics; the same seed gives the same result |
-| 3. Playable alone | One person can win and lose against bots in the browser |
-| 4. Missions and dealer | All six missions; 1,000 deals satisfy §3.3 |
-| 5. Multiplayer | Four browsers finish a match, with a guest dropping out and rejoining, and the host dropping out for good |
-| 6. Balance | B-1 to B-12 pass, or the report says which don't and why |
-| 7. Finish | Guided start, sound, colour-blind check, runs on immediately.run |
+| Rules, secrecy, handover, protocol | `npm test`: whole matches must repeat exactly, also from a copy |
+| Balance | `tools/balance/gates.ts`, results in `docs/balance-report.md` |
+| Screens and touch | a phone-sized browser |
+| Speed, sound, vibration, real networks | only on real phones, by people |
 
 ---
 
@@ -577,7 +572,7 @@ change. The answer was: "It should be optimized for playing on smartphones."
 | **Q5** | Head dies early | default: out, may watch the whole map |
 | **Q6** | Host drops out | default: continue from a guest's copy |
 | **Q7** | Tone | default: stylised, bloodless, fictional organisations |
-| **Q8** | Freedom while building | default: everything inside this spec, including publishing by pushing to `main` of the new repo |
+| **Q8** | Freedom while building | **changed by the owner:** "You are given total control over the design - consult with me if you are technically stuck or want to clarify the goal." Publishing by pushing to `main` of the new repo as before |
 
 ---
 
@@ -593,3 +588,6 @@ change. The answer was: "It should be optimized for playing on smartphones."
 | An Agent unit, not in the brief | infiltration by ordinary soldiers | Three missions need stealth, and it needs its own counter |
 | Mission targets generated per match | hand-written scenarios | Replay value, and it lets par times be equalised |
 | Neutral guards only at guarded sites | a police force that hunts players | A fifth actor would be hard to balance |
+| Crews and vans work by themselves | ordering each one | Orders are scarce on a phone, and these would eat them all |
+| Taking a rival's building destroys what it was converted into | capturing it working | Otherwise one lost barracks arms the attacker, and leads snowball |
+| Host sends each guest a filtered view | lockstep | See §10 |

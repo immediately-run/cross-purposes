@@ -12,6 +12,12 @@ export interface LobbyPlayer {
   online: boolean;
 }
 
+/** A seat in a running match whose player is away. */
+export interface FreeSeat {
+  seat: number;
+  name: string;
+}
+
 export interface Settings {
   /** Players at the table, bots included. */
   seats: number;
@@ -42,7 +48,7 @@ export interface Changes {
 }
 
 export type HostMessage =
-  | { t: 'lobby'; players: LobbyPlayer[]; settings: Settings; playing: boolean; epoch: number }
+  | { t: 'lobby'; players: LobbyPlayer[]; settings: Settings; playing: boolean; free: FreeSeat[]; epoch: number }
   | { t: 'events'; events: GameEvent[] }
   /** For the phone that would take over: a copy of the match. */
   | { t: 'copy'; data: string }
@@ -55,6 +61,8 @@ export type HostMessage =
 export type GuestMessage =
   | { t: 'hello'; version: number; name: string }
   | { t: 'c'; c: Command }
+  /** Back with a new page: this seat was mine. */
+  | { t: 'seat'; seat: number }
   /** Missed something: send the whole view again. */
   | { t: 'all' }
   | { t: 'ping' }

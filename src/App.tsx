@@ -15,7 +15,7 @@ import Entry, { type EnterAs } from './screens/Entry.tsx';
 import Game from './screens/Game.tsx';
 
 export default function App() {
-  const { path, inviteUrl } = usePlace();
+  const { path, inviteUrl, goTo } = usePlace();
   const [name, setName] = useState(randomName);
   const [muted, setMutedState] = useState(false);
   const [session, setSession] = useState<Session | null>(null);
@@ -36,14 +36,17 @@ export default function App() {
         return;
       }
       if (invite) setDeclined(invite);
-      if (as === 'host') setSession(new OnlineSession(city, await openRoom(createCode()), createId(), name, 'host'));
-      else {
+      if (as === 'host') {
+        const code = createCode();
+        setSession(new OnlineSession(city, await openRoom(code), createId(), name, 'host'));
+        goTo(code);
+      } else {
         const alone = new HostSession({ city, room: null, id: createId(), name, guided: as === 'guided' });
         if (as === 'guided') alone.start();
         setSession(alone);
       }
     },
-    [invite, name],
+    [invite, name, goTo],
   );
 
   if (!session) return <Entry invited={invite !== null} name={name} onName={setName} onEnter={enter} />;
@@ -55,7 +58,7 @@ export default function App() {
       muted={muted}
       onMuted={setMutedState}
       onLeave={() => {
-        if (invite) setDeclined(invite);
+        if (linked) setDeclined(linked);
         setSession(null);
       }}
       onRetry={() => void enter('guest')}

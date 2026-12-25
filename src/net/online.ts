@@ -18,7 +18,7 @@ export class OnlineSession extends SessionBase implements Session {
   constructor(city: City, room: Room, id: string, name: string, as: 'host' | 'guest') {
     super({
       stage: 'connecting', isHost: as === 'host', solo: false, guided: false, me: id, code: room.code, players: [],
-      settings: { seats: 4, level: 'normal' }, playing: false, trouble: null, gone: null,
+      settings: { seats: 4, level: 'normal' }, playing: false, free: [], trouble: null, gone: null,
     });
     this.city = city;
     this.room = room;
@@ -74,5 +74,6 @@ export class OnlineSession extends SessionBase implements Session {
   start: Session['start'] = () => this.inner.start();
   toLobby: Session['toLobby'] = () => this.inner.toLobby();
   setSettings: Session['setSettings'] = (settings) => this.inner.setSettings(settings);
+  takeSeat: Session['takeSeat'] = (seat) => this.inner.takeSeat(seat);
   leave: Session['leave'] = () => this.inner.leave();
 }

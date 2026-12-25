@@ -85,9 +85,14 @@ export default function Lobby({ session, ui, url, onLeave }: Props) {
           </button>
         ) : (
           <p className="waiting" role="status">
-            {ui.playing ? 'A match is running. You can join the next one.' : `Waiting for ${ui.players.find((p) => p.host)?.name ?? 'the host'} to start.`}
+            {ui.playing ? (ui.free.length > 0 ? 'A match is running. Were you in it?' : 'A match is running. You can join the next one.') : `Waiting for ${ui.players.find((p) => p.host)?.name ?? 'the host'} to start.`}
           </p>
         )}
+        {!ui.isHost && ui.playing && ui.free.map(({ seat, name }) => (
+          <button key={seat} type="button" className="btn btn-primary" onClick={() => session.takeSeat(seat)}>
+            Go on as {name}
+          </button>
+        ))}
         {!ui.solo && (
           <p className="hint">
             A match takes 15 to 30 minutes, for up to {MAX_PLAYERS} players. Phones on the same Wi-Fi connect best; some mobile networks do not allow it.

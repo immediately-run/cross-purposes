@@ -1,5 +1,6 @@
 // The table everybody sits at: the match itself, the bots in the empty seats, and the caretakers
 // that play on for people who are away. Whoever hosts owns it; a copy of it can move to another phone.
+import type { FreeSeat } from './protocol.ts';
 import { createBot, decide, STYLES, type Bot, type Style } from '../bots/bot.ts';
 import { BALANCE } from '../data/balance.ts';
 import type { City } from '../sim/city.ts';
@@ -103,6 +104,21 @@ export class Table {
 
   seatOf(person: string): number {
     return this.chairs.findIndex((c) => c.person === person);
+  }
+
+  /** Seats whose players are away. */
+  free(): FreeSeat[] {
+    return this.sim.world.over ? [] : this.chairs.flatMap(({ person, name, away }, seat) => (person && away >= 0 ? [{ seat, name }] : []));
+  }
+
+  /** Give a free seat to somebody else, or to the same person with a new page. Returns who had it. */
+  claim(seat: unknown, person: string): string | null {
+    if (this.seatOf(person) >= 0 || !this.free().some((f) => f.seat === seat)) return null;
+    const chair = this.chairs[seat as number];
+    const before = chair.person;
+    chair.person = person;
+    this.setAway(person, false);
+    return before;
   }
 
   setAway(person: string, away: boolean): void {
