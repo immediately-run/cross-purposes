@@ -246,7 +246,7 @@ in [§9.2](#92-pricing-units).
 |---|---|---|---|
 | Builder | **Crew** | headquarters, workshop | Works through your list of building jobs by itself. Up to four |
 | Soldier | **Rifles** | headquarters, barracks | General infantry, holds buildings |
-| Soldier | **Breachers** | barracks | Strong against vehicles; walls do not protect against them; the only ones who can cut bridges and links |
+| Soldier | **Breachers** | barracks | Strong against vehicles; walls do not protect against them; take a rival's building in half the time; the only ones who can cut bridges and links |
 | Soldier | **Armoured car** | garage | Fast and strong against infantry; cannot go indoors. Costs 2 command |
 | Soldier | **Agent** | safe house | Unseen beyond 60 m, unless just in a fight; works in guarded buildings; taps rivals' sites |
 | Leader | **Lieutenant** | safe house | Strengthens teams nearby, +4 command |
@@ -320,7 +320,7 @@ confirm.
 
 | Link | Effect | Notes |
 |---|---|---|
-| Express road | 2.2 times vehicle speed, double capacity | Upgrade of a street. Everyone can use it |
+| Express road | 2.6 times vehicle speed, double capacity | Upgrade of a street. Everyone can use it |
 | Tunnel | A hidden way between any two places up to 750 m apart, also under the river | People and vans only. Rivals see it only from close by |
 | Track | A very fast way along the streets between two of your sites | People and vans only, only the owner's |
 | Pontoon bridge | A new river crossing | Slow and weak. Everyone can use it |
@@ -361,7 +361,7 @@ The owner asked for a way to learn others' missions that is part of the game its
 |---|---|
 | What | the kind of mission, and how to get in its way |
 | Where | the places it still needs, marked on your map in the rival's colour |
-| How far | its stage and progress, live |
+| How far | its stage and progress, live, and where the team is that carries the person or object |
 
 - **R-46** What has been learned stays learned. At each level the rival is told that somebody listened, not who. They
   can search the streets around their Head with soldiers, take the telecom site, or move the Head. This

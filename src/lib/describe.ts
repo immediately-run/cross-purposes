@@ -32,7 +32,7 @@ export const FACILITY: Record<Facility, { name: string; about: string }> = {
 
 export const UNIT: Record<UnitKind, { name: string; many: string; about: string }> = {
   rifles: { name: 'Rifles', many: 'Rifles', about: 'Take and hold buildings. Strong against breachers.' },
-  breachers: { name: 'Breachers', many: 'Breachers', about: 'Strong against vehicles and people indoors. Cut bridges and links.' },
+  breachers: { name: 'Breachers', many: 'Breachers', about: 'Strong against vehicles and people indoors. Take rivals’ buildings twice as fast, cut bridges and links.' },
   armour: { name: 'Armoured car', many: 'Armoured cars', about: 'Fast, strong against people. Cannot take buildings.' },
   agent: { name: 'Agent', many: 'Agents', about: 'Goes unseen. Finds out rivals’ missions, gets past guards and skims goods.' },
   lieutenant: { name: 'Lieutenant', many: 'Lieutenants', about: 'Four more command points, and teams near them fight harder.' },
@@ -43,7 +43,7 @@ export const UNIT: Record<UnitKind, { name: string; many: string; about: string 
 };
 
 export const LINK: Record<LinkKind, { name: string; about: string; start: string; end: string }> = {
-  express: { name: 'Express road', about: 'Vehicles go more than twice as fast. Everybody can use it.', start: 'Tap where the road starts.', end: 'Tap where it ends.' },
+  express: { name: 'Express road', about: 'Vehicles go two and a half times as fast. Everybody can use it.', start: 'Tap where the road starts.', end: 'Tap where it ends.' },
   tunnel: { name: 'Tunnel', about: 'A hidden short cut for your people and vans, even under the river.', start: 'Tap where the tunnel starts.', end: 'Tap where it comes out.' },
   track: { name: 'Track', about: 'The fastest way for your vans and people, between two buildings you hold.', start: 'Tap the building the track starts from.', end: 'Tap the building it goes to.' },
   pontoon: { name: 'Pontoon bridge', about: 'A new river crossing for everybody.', start: 'Tap one bank of the river.', end: 'Tap the other bank.' },

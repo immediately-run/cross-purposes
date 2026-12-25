@@ -744,7 +744,8 @@ class Mind {
           const d = distance(t.x, t.y, at.x, at.y);
           if (!this.takes(t)) continue;
           const worth = known.facility === 'hq' ? taste.hunt * 1.6 : known.facility ? taste.raid * 1.1 : taste.raid;
-          this.go((bold * worth) / (1 + d / 900) - this.danger(at.x, at.y, 220) / (mine * 4 + 1), t, s.id);
+          const storm = t.kinds.includes('breachers') ? 1.5 : 1;
+          this.go((bold * worth * storm) / (1 + d / 900) - this.danger(at.x, at.y, 220) / (mine * 4 + 1), t, s.id);
         }
       }
       for (const f of this.foes) {

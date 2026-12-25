@@ -251,7 +251,8 @@ function stepSites(sim: Sim): void {
       s.taker = taker;
       s.taking = 0;
     }
-    s.taking += half * Math.max(...takers.map((t) => (t.led === 2 ? bal.lead.head.take : t.led === 1 ? bal.lead.lieutenant.take : 1)));
+    const breach = s.owner !== NEUTRAL && takers.some((t) => t.members.some((m) => m.kind === 'breachers')) ? bal.take.breach : 1;
+    s.taking += half * breach * Math.max(...takers.map((t) => (t.led === 2 ? bal.lead.head.take : t.led === 1 ? bal.lead.lieutenant.take : 1)));
     if (s.taking >= (s.owner === NEUTRAL ? bal.take.neutral : bal.take.rival)) take(sim, i, taker);
   });
 }
