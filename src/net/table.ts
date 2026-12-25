@@ -7,7 +7,7 @@ import type { City } from '../sim/city.ts';
 import { command } from '../sim/commands.ts';
 import { deal } from '../sim/dealer.ts';
 import { createSim, RATE, STEP, type Sim } from '../sim/sim.ts';
-import { stepCommand, stepSight } from '../sim/sight.ts';
+import { stepLead, stepSight } from '../sim/sight.ts';
 import { countLoad, step } from '../sim/step.ts';
 import type { Command, GameEvent, MissionKind, World } from '../sim/types.ts';
 import { viewFor, type View } from '../sim/view.ts';
@@ -69,7 +69,7 @@ export class Table {
   static restore(city: City, { world, chairs, roll }: Checkpoint): Table {
     const sim = createSim(city, BALANCE, world);
     countLoad(sim);
-    stepCommand(sim);
+    stepLead(sim);
     stepSight(sim);
     return new Table(sim, chairs, roll);
   }

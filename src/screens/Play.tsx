@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { budapest } from '../data/city.ts';
+import { budapest, budapestHills } from '../data/city.ts';
 import { HELP } from '../data/help.ts';
-import { describe, LINK, nextStep, thePlace, type News } from '../lib/describe.ts';
+import { advise } from '../lib/advice.ts';
+import { placesFor, priceAt, takeFor, type Convertible } from '../lib/build.ts';
+import { describe, FACILITY, LINK, nextStep, siteName, thePlace, type News } from '../lib/describe.ts';
 import { buzz, playSound } from '../lib/sound.ts';
 import type { Session, SessionUi } from '../net/session.ts';
 import { ZOOM } from '../render/camera.ts';
 import { colorOf } from '../render/palette.ts';
 import { NOTHING, Stage, type Hit } from '../render/stage.ts';
-import { NEUTRAL, type Command, type LinkKind } from '../sim/types.ts';
+import { canPay } from '../sim/sim.ts';
+import { NEUTRAL, type Command, type LinkKind, type PoolUnit } from '../sim/types.ts';
 import type { TeamView, View } from '../sim/view.ts';
 import BuildSheet from '../ui/BuildSheet.tsx';
 import Coach from '../ui/Coach.tsx';
+import Cost from '../ui/Cost.tsx';
 import HelpList from '../ui/HelpList.tsx';
 import Icon from '../ui/Icon.tsx';
 import { Lines } from '../ui/lines.ts';
@@ -23,6 +27,7 @@ import SiteSheet from '../ui/SiteSheet.tsx';
 import TeamBar from '../ui/TeamBar.tsx';
 import TeamPanel from '../ui/TeamPanel.tsx';
 import TopBar from '../ui/TopBar.tsx';
+import WorkerPanel from '../ui/WorkerPanel.tsx';
 
 interface Props {
   session: Session;
@@ -38,6 +43,8 @@ type Mode =
   | { t: 'link'; kind: LinkKind; from: number; to: number }
   | { t: 'depot'; site: number }
   | { t: 'join'; team: number }
+  /** Choose which building becomes this. */
+  | { t: 'convert'; facility: Convertible; site: number }
   /** Wreck a bridge or link; asks once more, because it cannot be taken back. */
   | { t: 'cut'; team: number; bridge: number; edge: number };
 
@@ -60,14 +67,20 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
   const [begun, setBegun] = useState(false);
   const [undo, setUndo] = useState<{ team: number; id: number } | null>(null);
   const [news, setNews] = useState<Array<News & { id: number }>>([]);
-  const [looked, setLooked] = useState(false);
-  const [coached, setCoached] = useState(!ui.guided);
+  /** Advice is on from the start; whoever hides it finds it again in the mission. */
+  const [advised, setAdvised] = useState(true);
+  const [worker, setWorker] = useState(-1);
+  const [tab, setTab] = useState('units');
+  const [point, setPoint] = useState<{ x: number; y: number; team: number; until: number } | null>(null);
   const [broken, setBroken] = useState(false);
 
   const mine = view.teams.filter((t) => t.owner === view.me);
   const chosen = mine.find((t) => t.id === team);
   const own = view.own.find((o) => o.id === team);
+  const staff = view.workers.find((w) => w.id === worker && w.owner === view.me);
+  const ownStaff = view.staff.find((w) => w.id === worker);
   const step = useMemo(() => nextStep(view, city), [view, city]);
+  const advice = useMemo(() => (advised ? advise(view, city) : null), [advised, view, city]);
   const out = view.players[view.me].out;
 
   const send = useCallback(
@@ -84,7 +97,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
 
   // ---- the map itself
   useEffect(() => {
-    const s = new Stage(ground.current!, over.current!, city);
+    const s = new Stage(ground.current!, over.current!, city, budapestHills());
     stage.current = s;
     setBroken(!s.works);
     const v = session.getView()!;
@@ -124,8 +137,44 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
     stage.current?.mark(city.nodes[hit.node].x, city.nodes[hit.node].y);
   };
 
+  /** Pick a van or crew, or nobody. */
+  const pickWorker = (id: number) => {
+    setWorker(id);
+    setTeam(-1);
+    setSite(-1);
+    setSheet(null);
+    setMode(null);
+    playSound('tap');
+  };
+
+  /** The next van or crew after the one that is picked, and a look at it. */
+  const nextWorker = (kind: PoolUnit) => {
+    const list = view.workers.filter((w) => w.owner === view.me && w.kind === kind).sort((a, b) => a.id - b.id);
+    if (list.length === 0) return;
+    const next = list[(list.findIndex((w) => w.id === worker) + 1) % list.length];
+    pickWorker(next.id);
+    const at = stage.current?.whereIs(next.id) ?? next;
+    stage.current?.look(at.x, at.y, Math.max(stage.current.cam.zoom, ZOOM.district));
+  };
+
+  const orderWorker = (hit: Hit) => {
+    const { kind, id } = staff!;
+    const passenger = hit.teams.find((t) => mine.some((o) => o.id === t));
+    if (kind === 'van' && passenger !== undefined) return send({ t: 'lift', team: passenger, van: id });
+    if (kind === 'crew' && hit.site >= 0 && view.sites[hit.site].owner === view.me) {
+      setSite(hit.site);
+      setSheet('site');
+      return;
+    }
+    send({ t: 'drive', worker: id, node: hit.node, site: hit.site });
+    const at = hit.site >= 0 ? city.sites[hit.site] : city.nodes[hit.node];
+    stage.current?.mark(at.x, at.y);
+  };
+
   const select = (t: TeamView | undefined) => {
+    setPoint(null);
     setTeam(t?.id ?? -1);
+    setWorker(-1);
     setSite(-1);
     setSheet(null);
     setMode(null);
@@ -146,6 +195,17 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
       }
       return;
     }
+    if (mode?.t === 'convert') {
+      if (hit.site >= 0 && placesFor(view, city, mode.facility).includes(hit.site)) {
+        setMode({ ...mode, site: hit.site });
+        playSound('tap');
+      } else if (hit.site >= 0 && mode.site < 0) {
+        setMode(null);
+        setSite(hit.site);
+        setSheet('site');
+      }
+      return;
+    }
     if (mode?.t === 'link') {
       const at = hit.site >= 0 ? city.sites[hit.site].node : hit.node;
       setMode(mode.from < 0 ? { ...mode, from: at } : { ...mode, to: at === mode.from ? -1 : at });
@@ -158,7 +218,14 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
       return;
     }
     if (out || view.over) return;
+    if (staff) {
+      if (hit.workers[0] === worker) return pickWorker(-1);
+      if (hit.workers.length > 0) return pickWorker(hit.workers[0]);
+      return orderWorker(hit);
+    }
+    if (chosen && hit.workers.length > 0 && view.workers.find((w) => w.id === hit.workers[0])?.kind === 'van') return send({ t: 'lift', team, van: hit.workers[0] });
     if (ours !== undefined && ours !== team) return select(mine.find((t) => t.id === ours));
+    if (!chosen && hit.workers.length > 0) return pickWorker(hit.workers[0]);
     if (chosen) {
       if (ours === team && hit.site < 0) return select(undefined);
       return order(hit, false);
@@ -166,7 +233,6 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
     setSite(hit.site);
     setSheet(hit.site >= 0 ? 'site' : null);
     if (hit.site >= 0) {
-      setLooked(true);
       playSound('tap');
     }
   };
@@ -200,10 +266,11 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
     let choices: number[] | null = null;
     if (mode?.t === 'depot') choices = view.sites.flatMap((x, i) => (x.owner === view.me && (x.facility === 'hq' || x.facility === 'depot') ? [i] : []));
     if (mode?.t === 'link' && mode.kind === 'track') choices = view.sites.flatMap((x, i) => (x.owner === view.me && city.sites[i].node !== mode.from ? [i] : []));
+    if (mode?.t === 'convert') choices = mode.site >= 0 ? [mode.site] : takeFor(view, city, mode.facility);
     const { link } = typeof preview === 'object' && preview ? preview : { link: null };
     const ends = mode?.t === 'link' && mode.from >= 0 && mode.to >= 0 ? [city.nodes[mode.from], city.nodes[mode.to]] : null;
     s.highlights = {
-      ...NOTHING, team, site: sheet === 'site' ? site : -1, targets: out ? [] : step.sites, choices,
+      ...NOTHING, team, worker, point: point && performance.now() < point.until ? point : null, site: sheet === 'site' ? site : -1, targets: out ? [] : step.sites, choices,
       start: mode?.t === 'link' ? mode.from : -1,
       plan: mode?.t === 'link' && ends
         ? { kind: mode.kind, ok: link !== null, points: link && link.points.length > 0 ? [ends[0].x, ends[0].y, ...link.points, ends[1].x, ends[1].y] : [ends[0].x, ends[0].y, ends[1].x, ends[1].y] }
@@ -219,7 +286,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
   useEffect(() => {
     if (sheet !== 'site' || site < 0 || !bottom.current) return;
     const box = bottom.current.querySelector('.sheet')?.getBoundingClientRect();
-    if (box && box.left < 10) stage.current?.uncover(city.sites[site].y, box.top);
+    if (box && box.left < 10) stage.current?.uncover(site, box.top);
   }, [sheet, site, city]);
 
   // ---- news
@@ -261,6 +328,12 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
     return () => clearTimeout(timer);
   }, [undo]);
 
+  useEffect(() => {
+    if (!point) return;
+    const timer = window.setTimeout(() => setPoint(null), 7000);
+    return () => clearTimeout(timer);
+  }, [point]);
+
   // ---- a player alone stops the clock by opening a menu or reading the briefing
   useEffect(() => {
     session.pause(sheet === 'menu' || sheet === 'help' || (!begun && sheet === 'mission'));
@@ -292,6 +365,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
         if (begun) setSheet(null);
         setMode(null);
         setTeam(-1);
+        setWorker(-1);
       } else if (e.key === ' ') {
         e.preventDefault();
         stage.current?.toggleZoom();
@@ -300,6 +374,30 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
     window.addEventListener('keydown', key);
     return () => window.removeEventListener('keydown', key);
   });
+
+  /** Into the choice of a building for this, with the best one in the middle of the screen. */
+  const chooseFor = (facility: Convertible) => {
+    const [best = -1] = placesFor(view, city, facility);
+    const [other = -1] = takeFor(view, city, facility);
+    setMode({ t: 'convert', facility, site: best });
+    setSheet(null);
+    setTeam(-1);
+    setWorker(-1);
+    if (best >= 0 || other >= 0) lookAt(best >= 0 ? best : other);
+  };
+
+  const show = () => {
+    if (!advice?.at) return;
+    setMode(null);
+    stage.current?.look(advice.at.x, advice.at.y, Math.max(stage.current.cam.zoom, ZOOM.district));
+    setPoint({ x: advice.at.x, y: advice.at.y, team: advice.team, until: performance.now() + 7000 });
+    playSound('tap');
+  };
+  const doIt = () => {
+    if (!advice) return;
+    for (const c of advice.act) send(c);
+    show();
+  };
 
   const close = () => {
     if (sheet === 'mission') setBegun(true);
@@ -371,10 +469,10 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
           </div>
         </div>
 
-        {!coached && begun && !sheet && !mode && <Coach view={view} picked={chosen?.kinds.includes('rifles') ?? false} opened={looked} onSkip={() => setCoached(true)} />}
+        {advice && begun && !sheet && !mode && !chosen && !staff && !out && !view.over && <Coach advice={advice} onShow={show} onDo={doIt} onHide={() => setAdvised(false)} />}
 
-        {sheet === 'mission' && <MissionSheet view={view} city={city} step={step} first={!begun} send={send} onShow={(s) => { lookAt(s); setBegun(true); setSheet(null); }} onClose={close} />}
-        {sheet === 'build' && <BuildSheet view={view} city={city} send={send} onClose={close} onKind={(kind) => { setMode({ t: 'link', kind, from: -1, to: -1 }); setSheet(null); setTeam(-1); }} />}
+        {sheet === 'mission' && <MissionSheet view={view} city={city} step={step} first={!begun} send={send} onShow={(s) => { lookAt(s); setBegun(true); setSheet(null); }} onClose={close} advised={advised} onAdvice={() => { setAdvised(!advised); setSheet(null); }} />}
+        {sheet === 'build' && <BuildSheet view={view} city={city} tab={tab} onTab={setTab} onFacility={chooseFor} send={send} onClose={close} onKind={(kind) => { setMode({ t: 'link', kind, from: -1, to: -1 }); setSheet(null); setTeam(-1); }} />}
         {sheet === 'site' && site >= 0 && (
           <SiteSheet key={site} view={view} city={city} site={site} step={step} send={(c) => { send(c); if (c.t === 'go') { setTeam(c.team); close(); } }} onClose={close} onDepot={() => { setMode({ t: 'depot', site }); setSheet(null); }} />
         )}
@@ -402,11 +500,14 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
               {mode.t === 'link' && LINK[mode.kind].name}
               {mode.t === 'depot' && `Where should goods from ${thePlace(city, mode.site)} go?`}
               {mode.t === 'join' && 'Join which team?'}
+              {mode.t === 'convert' && `${FACILITY[mode.facility].name}${mode.site >= 0 ? `: ${siteName(city, mode.site)}` : ''}`}
               {mode.t === 'cut' && (mode.bridge ? `Cut ${city.file.bridges[mode.bridge - 1]}? Nobody can cross until it is repaired.` : 'Cut this link?')}
               <small>
                 {mode.t === 'link' && (mode.from < 0 ? LINK[mode.kind].start : mode.to < 0 ? LINK[mode.kind].end : typeof preview === 'string' ? `${{ path: 'No way through there', length: `Too long: ${LINK[mode.kind].name.toLowerCase()}s have a limit`, busy: 'There is one already', place: mode.kind === 'track' ? 'Both ends must be buildings of yours' : mode.kind === 'pontoon' ? 'It has to cross the river' : 'Not there' }[preview as string] ?? 'Not there'}.` : preview ? `${Math.round(preview.link.length)} m, ${preview.metal} metal, about ${Math.round(preview.seconds)} s` : '')}
                 {mode.t === 'depot' && 'Tap your headquarters or a depot.'}
                 {mode.t === 'join' && 'Tap it below or on the map.'}
+                {mode.t === 'convert' && (mode.site in view.sites && city.sites[mode.site].kind in view.goods ? `It will no longer give ${city.sites[mode.site].kind}. ` : '')}
+                {mode.t === 'convert' && (mode.site >= 0 ? 'Or tap another building of yours.' : 'You have no building to spare. Send a team to take one first, for example a ringed one.')}
               </small>
             </p>
             <div className="tools">
@@ -420,6 +521,18 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
                 <button type="button" className="tool" onClick={() => setMode({ ...mode, from: mode.to >= 0 ? mode.from : -1, to: -1 })}>
                   <Icon name="undo" />
                   Back
+                </button>
+              )}
+              {mode.t === 'convert' && mode.site >= 0 && (
+                <button type="button" className="tool wide strong" disabled={!canPay(view.goods, priceAt(city, mode.site, mode.facility))} onClick={() => { send({ t: 'convert', site: mode.site, facility: mode.facility }); setMode(null); }}>
+                  <Icon name="build" />
+                  Build here
+                  <Cost cost={priceAt(city, mode.site, mode.facility)} have={view.goods} />
+                </button>
+              )}
+              {mode.t === 'convert' && placesFor(view, city, mode.facility).length > 1 && (
+                <button type="button" className="tool" onClick={() => { const all = placesFor(view, city, mode.facility); const next = all[(all.indexOf(mode.site) + 1) % all.length]; setMode({ ...mode, site: next }); lookAt(next); }}>
+                  Next
                 </button>
               )}
               {mode.t === 'cut' && (
@@ -436,10 +549,14 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
           </section>
         )}
         {!sheet && !mode && chosen && own && (
-          <TeamPanel key={chosen.id} team={chosen} own={own} canSplit={mine.length < 6} others={mine.length - 1} send={send} onJoin={() => setMode({ t: 'join', team })} />
+          <TeamPanel key={chosen.id} team={chosen} own={own} canSplit={mine.length < 6} others={mine.length - 1} vans={view.vans[0] > 0} send={send} onJoin={() => setMode({ t: 'join', team })} />
         )}
 
-        {!out && !view.over && <TeamBar view={view} selected={team} onTeam={barTeam} building={sheet === 'build' || mode?.t === 'link'} onBuild={() => { setMode(null); setSheet(sheet === 'build' ? null : 'build'); }} />}
+        {!sheet && !mode && staff && ownStaff && (
+          <WorkerPanel view={view} city={city} worker={staff} own={ownStaff} send={send} onNext={() => nextWorker(staff.kind)} onBuild={() => setSheet('build')} />
+        )}
+
+        {!out && !view.over && <TeamBar view={view} selected={staff ? worker : team} hint={point?.team ?? -1} onTeam={barTeam} onPool={nextWorker} building={sheet === 'build' || mode?.t === 'link'} onBuild={() => { setMode(null); setSheet(sheet === 'build' ? null : 'build'); }} />}
       </div>
 
       {showResults && !hidden && (

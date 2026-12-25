@@ -24,7 +24,96 @@ test('a building is taken by standing in it, and vans start on its goods', () =>
   assert.ok(sim.world.routes.some((r) => r.owner === 0 && r.from === site));
 });
 
-test('our own progress shows even where the team is out of reach', () => {
+test('people ride the metro between any two stations no rival holds, but not with somebody to hide', () => {
+  const sim = match();
+  const [a, b] = city.sites.filter((s) => s.kind === 'station').sort((s, t) => s.x - t.x).filter((_, i, all) => i === 0 || i === all.length - 1);
+  const ride = findWay(sim, a.node, b.node, 0, 'foot', 9)!;
+  assert.equal(ride.edges.length, 1);
+  assert.ok(Math.abs(ride.seconds - BALANCE.metroSeconds) < 0.01);
+  assert.ok(findWay(sim, a.node, b.node, 0, 'escort', 9)!.seconds > 200);
+  const t = teamOf(sim, 0, 'rifles');
+  put(sim, t, a.id);
+  command(sim, 0, { t: 'go', team: t.id, node: -1, site: b.id });
+  run(sim, 3);
+  assert.equal(viewFor(sim, 0).teams.find((o) => o.id === t.id)!.ride, 3);
+  run(sim, BALANCE.metroSeconds);
+  assert.equal(t.inside, b.id);
+  sim.world.sites[b.id].owner = 1;
+  assert.ok(findWay(sim, a.node, b.node, 0, 'foot', 9)!.edges.length > 1);
+});
+
+test('a van fetches a team, carries it to the end of its way and goes back to work', () => {
+  const sim = match();
+  const t = teamOf(sim, 0, 'rifles');
+  const there = city.sites.filter((s) => calm(s.id)).sort((a, b) => Math.hypot(b.x - t.x, b.y - t.y) - Math.hypot(a.x - t.x, a.y - t.y))[0];
+  command(sim, 0, { t: 'go', team: t.id, node: -1, site: there.id });
+  command(sim, 0, { t: 'lift', team: t.id });
+  run(sim, 30, () => t.aboard);
+  assert.ok(t.aboard);
+  const van = sim.world.workers.find((w) => w.id === t.van)!;
+  run(sim, 5);
+  assert.deepEqual([van.x, van.y], [t.x, t.y]);
+  const way = Math.hypot(there.x - t.x, there.y - t.y) / BALANCE.units.rifles.speed;
+  run(sim, way, () => t.inside === there.id);
+  assert.equal(t.inside, there.id);
+  assert.equal(t.van, -1);
+  assert.equal(van.lift, -1);
+});
+
+test('without its van a team walks on, and nobody inside was hurt', () => {
+  const sim = match();
+  const t = teamOf(sim, 0, 'rifles');
+  command(sim, 0, { t: 'go', team: t.id, node: -1, site: freeSite(sim) });
+  command(sim, 0, { t: 'lift', team: t.id });
+  run(sim, 30, () => t.aboard);
+  sim.world.workers = sim.world.workers.filter((w) => w.id !== t.van);
+  run(sim, 1);
+  assert.equal(t.aboard, false);
+  assert.ok(t.path.length > 0 || t.edge >= 0);
+});
+
+test('a van goes and stays where it is sent, and collects only where it is told to', () => {
+  const sim = match();
+  const van = sim.world.workers.find((w) => w.owner === 0 && w.kind === 'van')!;
+  const site = freeSite(sim);
+  command(sim, 0, { t: 'drive', worker: van.id, node: city.sites[site].node, site: -1 });
+  run(sim, 200, () => van.node === city.sites[site].node && van.edge < 0);
+  assert.equal(van.node, city.sites[site].node);
+  run(sim, 20);
+  assert.equal(van.node, city.sites[site].node);
+  sim.world.sites[site].owner = 0;
+  command(sim, 0, { t: 'drive', worker: van.id, node: -1, site });
+  assert.equal(van.only, site);
+  const { delivered } = sim.world.players[0];
+  run(sim, 200, () => sim.world.players[0].delivered > delivered);
+  assert.ok(sim.world.players[0].delivered > delivered);
+  command(sim, 1, { t: 'drive', worker: van.id, node: 5, site: -1 });
+  assert.equal(van.only, site);
+  command(sim, 0, { t: 'auto', worker: van.id });
+  assert.equal(van.only, -1);
+});
+
+test('the Head makes teams nearby fight harder and work in its building go faster', () => {
+  const made = (away: boolean): number => {
+    const sim = match();
+    const hq = sim.world.sites.findIndex((s) => s.owner === 0);
+    if (away) put(sim, teamOf(sim, 0, 'head'), freeSite(sim));
+    command(sim, 0, { t: 'make', site: hq, unit: 'rifles' });
+    const from = sim.world.tick;
+    run(sim, 60, () => sim.world.sites[hq].queue.length === 0);
+    return sim.world.tick - from;
+  };
+  assert.ok(made(true) > made(false) * 1.4);
+  const sim = match();
+  const t = teamOf(sim, 0, 'rifles');
+  run(sim, 1);
+  assert.equal(t.led, 2);
+  put(sim, t, freeSite(sim));
+  run(sim, 1);
+  assert.equal(t.led, 0);
+});
+
+test('our own progress shows', () => {
   const sim = match();
   const home = city.sites[sim.world.sites.findIndex((s) => s.owner === 0)];
   const far = city.sites.filter((s) => calm(s.id) && sim.world.sites[s.id].owner === NEUTRAL)
@@ -32,7 +121,6 @@ test('our own progress shows even where the team is out of reach', () => {
   const t = teamOf(sim, 0, 'rifles');
   put(sim, t, far);
   run(sim, 4);
-  assert.equal(t.linked, false);
   const seen = viewFor(sim, 0).sites[far];
   assert.equal(seen.taker, 0);
   assert.ok(seen.taking > 0);

@@ -3,7 +3,7 @@ import type { SiteView, TeamView, View, WorkerView } from '../sim/view.ts';
 import type { Level } from './table.ts';
 
 /** Bump when a message changes shape: phones on different versions say so instead of misreading. */
-export const VERSION = 1;
+export const VERSION = 2;
 
 export interface LobbyPlayer {
   id: string;
@@ -80,14 +80,14 @@ export const packMoves = (view: View): Moves => ({
   t: 'm',
   k: view.tick,
   T: view.teams.map((t) => [
-    t.id, t.owner, t.x, t.y, t.inside, (t.fighting ? 1 : 0) | (t.linked ? 2 : 0) | (t.cargo << 2), t.kinds.map((k) => LETTERS[k]).join(''), ...t.health,
+    t.id, t.owner, t.x, t.y, t.inside, (t.fighting ? 1 : 0) | (t.led << 1) | (t.cargo << 3) | (t.ride << 5), t.kinds.map((k) => LETTERS[k]).join(''), ...t.health,
   ]),
   W: view.workers.map((w) => [w.id, w.owner, w.x, w.y, (w.kind === 'van' ? 1 : 0) | (w.load > 0 ? 2 : 0)]),
 });
 
 export const unpackTeam = ([id, owner, x, y, inside, flags, kinds, ...health]: TeamRow): TeamView => ({
   id, owner, x, y, inside, health, kinds: [...kinds].map((k) => UNITS[k]),
-  fighting: (flags & 1) > 0, linked: (flags & 2) > 0, cargo: (flags >> 2) as 0 | 1 | 2,
+  fighting: (flags & 1) > 0, led: ((flags >> 1) & 3) as 0 | 1 | 2, cargo: ((flags >> 3) & 3) as 0 | 1 | 2, ride: ((flags >> 5) & 3) as 0 | 1 | 2 | 3,
 });
 
 export const unpackWorker = ([id, owner, x, y, flags]: WorkerRow): WorkerView => ({

@@ -78,7 +78,9 @@ What the measurements mean for the design:
   and 814 m to Déli → Parliament. So blowing a bridge is allowed, and crossing *capacity* is what
   players fight over.
 - **Distances set the speeds.** Typical trips between the main districts are 2–5 km. On foot that is
-  minutes; by truck or metro it is not. Transport is therefore worth paying for.
+  minutes; by van or metro it is not. So a mission starts within a few hundred metres of home, and leads
+  across town only once a player can have vans. Vehicles keep believable speeds; the metro is the one
+  thing that behaves like a teleporter.
 - **Two players need less room.** The dealer keeps the nearest rivals within about 2.3 km of each
   other, so that armies this small still meet.
 - **Pest is richer than Buda** (301 money sites against 60, 83 metal sites against 33). Starts are
@@ -94,7 +96,8 @@ box plus a small rules file, so a second city needs no engine change.
 |---|---|---|
 | Buildings | outlines, storeys, use | rendering, line of sight, sites |
 | Streets | `highway=*` | movement graph with class, width and capacity |
-| Metro, rail | `railway=*`, stations | movement graph once a player controls the stations |
+| Metro, rail | `railway=*`, stations | the stations that people can ride between |
+| Hills | [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), every 40 m | looks only: no rule reads them |
 | Water, parks | areas | obstacles, open ground |
 | Landmarks | public names only | labels, mission places |
 
@@ -129,11 +132,11 @@ picked by the script, spread evenly, each with a large marker. A tap selects the
 | Market, grocer | tags | food | 468 |
 | Fuel station, garage | tags | fuel | 54 |
 | Hardware, repair, works | tags | metal | 116 |
-| Telecom, post, press | tags | command range, scouting | 48 |
+| Telecom, post, press | tags | hears who moves nearby | 48 |
 | Police, fire | tags | cheap barracks | 18 |
 | Museum, gallery | tags | mission targets, guarded | 159 |
 | Government | tags | mission targets, guarded | 144 |
-| Station | tags | metro and rail access | the 3 terminals, metro stops |
+| Station | tags | metro | the 3 terminals, metro stops |
 
 Fuel is the scarcest by geography. That is a feature: it is the resource to fight over.
 
@@ -160,7 +163,7 @@ public alarm of R-3.
 
 | Mission | Prepare | Act | Finish (alarm) |
 |---|---|---|---|
-| **Extraction** | Get a team to three guarded buildings | Search them; the person is in one | Escort them to a station across town |
+| **Extraction** | Get a team to three guarded buildings near home | Search them; the person is in one | Escort them to a station across town |
 | **Heist** | Get a truck | Clear the guards from a museum and load the object | Drive it to the drop, a marked building |
 | **Data theft** | Take a telecom site | Agents inside 2 of 3 guarded buildings copy the archives | Hold the telecom site while the data goes out |
 | **Haul** | Take the drop | Bring it 60% of a set amount of food, fuel or metal | Bring the rest |
@@ -184,7 +187,9 @@ Missions are made from the map at the start, not written by hand:
 
 1. **Homes.** Of 160 draws of starting buildings the dealer takes the one whose starts are at least
    1,100 m apart, no more than 2,300 m from the nearest rival, and most alike in the resources within 750 m.
-2. **Distances.** Each mission's buildings lie at set distances from home and from each other. One
+2. **Distances.** Each mission's buildings lie at set distances from home and from each other: the first
+   450 to 750 m from home, the last of an extraction or heist across town. Only a relocation starts further
+   off, because it has to cross the river. One
    of the five best-fitting buildings is taken at random, never within 350 m of a headquarters.
 3. **Variety.** Everybody gets a different kind of mission. In one match of five, two players get the
    same kind, with different buildings.
@@ -220,8 +225,13 @@ Four resources, as in the brief. Each has one job, so a shortage tells you what 
   rejected: it adds bookkeeping, and R-13 already makes supply lines matter.
 - **R-15** A site holds a finite stock and refills slowly. There is no safe corner to sit in forever.
 - **R-36** Gathering needs no orders: a resource site you take starts sending its goods to your
-  nearest depot, and free vans serve it. Tap the site to send them elsewhere. Vans and
-  crews are a pool, not teams. Each depot and the headquarters allow four vans.
+  nearest depot, and free vans serve it. Tap the site to send them elsewhere. Each depot and the
+  headquarters allow four vans.
+- **R-40** Vans and crews are units like any other: they are on the map and in the bar at the bottom, can be selected and
+  take orders. Unlike teams they also find work by themselves, and go back to that when an order is
+  done. A van can be sent to a place, told to collect from one building only, or told to carry a team.
+- **R-41** A team can call a van. It waits at the next corner, rides at the van's speed, and gets out where its
+  orders end or a fight begins. Nobody shoots from a van, and the van takes the damage first.
 - **R-39** The headquarters brings in a trickle of everything, so nobody is ever stuck.
 
 ---
@@ -238,9 +248,9 @@ in [§9.2](#92-pricing-units).
 | Soldier | **Breachers** | barracks | Strong against vehicles; walls do not protect against them; the only ones who can cut bridges and links |
 | Soldier | **Armoured car** | garage | Fast and strong against infantry; cannot go indoors. Costs 2 command |
 | Soldier | **Agent** | safe house | Unseen beyond 60 m, unless just in a fight; works in guarded buildings; taps rivals' sites |
-| Leader | **Lieutenant** | safe house | Passes your orders on over a distance, +4 command |
-| Leader | **Head** | – | The king. Root of the command network. Can ride in a truck |
-| Gatherer | **Van** | headquarters, depot, garage | Fetches goods by itself |
+| Leader | **Lieutenant** | safe house | Strengthens teams nearby, +4 command |
+| Leader | **Head** | – | The king. Strengthens teams nearby twice as much, and speeds up its building. Lose it and you are out |
+| Gatherer | **Van** | headquarters, depot, garage | Fetches goods by itself, carries teams |
 | Gatherer | **Truck** | garage | Seats three squads, or carries a mission's object |
 
 **The counter triangle:** Rifles beat Breachers, Breachers beat Armoured cars, Armoured cars beat
@@ -248,15 +258,16 @@ Rifles. Counters are meant to be *soft*: the losing side comes out even by payin
 
 ### 5.1 Command
 
-- **R-16** The Head, Lieutenants, the headquarters and telecom sites have a command range. A team is
-  **connected** if a chain of overlapping ranges links it to the Head.
-- **R-17** Disconnected teams still obey, but orders arrive 4 seconds late and you don't see what
-  they see, only their own progress. Teams that cannot be controlled at all were rejected as
-  frustrating rather than tactical.
+- **R-16** Leaders make the teams around them better. Within 260 m of the Head a team fights 30% harder
+  and takes buildings 60% faster; within 160 m of a Lieutenant it is 15% and 25%. The better of the two
+  counts. A gold or silver star on the team shows it, and a selected leader shows its reach.
+- **R-17** What is made or converted in the building the Head is in is done 1.6 times as fast.
 - Command points cap army size: 6 from the Head, 4 per Lieutenant, 24 at most. That is few enough
   to follow on a phone. Vans are limited by depots instead.
 
-So killing Lieutenants is a real strategy, and the Head faces a real choice between safe and useful.
+So the Head faces a real choice: at home it speeds up production, at the front it wins fights, and there it
+can be killed. An earlier version had a command network with ranges, and orders to teams outside it
+arrived late. It was dropped after the owner played it: nobody could tell what it did.
 
 ### 5.2 Combat
 
@@ -319,8 +330,8 @@ confirm.
 - **R-23** Breachers can cut a bridge or link. A Crew can repair a bridge.
 - **R-24** An Agent alone in a rival's resource site **taps** it after 30 s. From then on 40% of
   what leaves it goes to the tapper, until the owner's soldiers go in and find the tap.
-- The metro is a fast way for people between neighbouring stations you control. Two lines run under
-  the river.
+- **R-44** People on foot ride from any metro station to any other in 15 seconds, unless a rival holds one
+  of the two. Teams use it by themselves when it is quicker. Vehicles, and people who escort somebody, cannot.
 
 **R-25** Each street carries a limited number of vehicles by class. Above that, speed falls in
 proportion. The four bridges are where this will be felt.
@@ -329,8 +340,9 @@ proportion. The four bridges are where this will be felt.
 
 ## 7. Seeing and hiding
 
-- **R-26** You see what your connected teams, vans and buildings see: teams 170 m and buildings 120 m
-  along open lines, everything within 60 m otherwise. Buildings you have seen keep their last known colour, dimmed.
+- **R-26** You see what your teams, vans and buildings see: teams 170 m and buildings 120 m
+  along open lines, everything within 60 m otherwise. A telecom site also hears everybody who moves within
+  450 m, walls or not. Buildings you have seen keep their last known colour, dimmed.
 - **R-27** The host sends each player only what that player can see. Missions and hidden units never
   reach another player's browser.
 - Whoever is out, and everybody once the match is over, sees everything.
@@ -341,15 +353,18 @@ proportion. The four bridges are where this will be felt.
 
 ### 8.1 View
 
-An isometric-style view, with one departure from the classic angle, because of what I measured. At the
-classic 35° with true heights, **38% of street positions are hidden behind buildings**. At a 50°
-camera with heights scaled to 0.35 it is **4%**, and at 0.5 it is 10%.
+An isometric-style view with real depth: ground, houses, people and vehicles are one 3D scene.
 
-- Camera 50° above the horizon. Building heights scaled to 0.45. Markers of teams and sites are drawn
-  over the buildings, so nothing hides behind one.
+- The camera looks down steeply enough to see into the streets. The ground rises and falls as in the real city, a little
+  exaggerated, with height lines on the open hills.
+- People and vehicles stand *in* the streets: a house in front hides them, and they hide what is behind.
+  A see-through shape in the player's colour shows where somebody is hidden, because losing one's
+  own team behind a roof is no fun.
+- Every kind of unit has a figure or vehicle of its own, in the owner's colour. Seen from far away they
+  are drawn larger than life, and from the city view they become markers.
 - Free zoom, and one button that switches between the whole city and where you were. **City** is the
   planning view, **district** is normal play.
-- Units never draw smaller than 28 pixels. A team is one marker with a count.
+- A tag at a team's feet shows its number, health and star. Site markers stand on poles over their roofs.
 - North stays up. Turning the camera was dropped: it costs a gesture and people lose their bearings.
 - Look: the immediately.run palette. Near-black ground, quiet grey buildings, bright player colours,
   strong enough contrast for daylight.
@@ -374,6 +389,9 @@ or go full screen. Held sideways, the bottom bar moves to the right-hand side.
 └──────────────────────────┘
 ```
 
+- **R-42** One **Build** button leads to everything that can be made, under three headings: units, buildings, roads
+  and bridges. The game picks the building that makes a unit, and the best building to convert. When
+  something is missing, the card says what, and tapping it leads there.
 - **R-38** Touch targets are at least 44 pixels. Everything used often is in the lower half.
   Nothing sits on the side edges, where phones detect the back gesture.
 - Panels slide over the map without moving it.
@@ -383,7 +401,8 @@ or go full screen. Held sideways, the bottom bar moves to the right-hand side.
 | To do this | Do this |
 |---|---|
 | Look around | drag; pinch or the zoom button; tap the small map |
-| Select a team | tap its button, or tap it on the map |
+| Select a team, van or crew | tap its button, or tap it on the map |
+| Give a team a lift | select it and tap *Van* |
 | Send it | tap a place, a building or a rival |
 | Chain orders | hold on the place instead of tapping |
 | Send a site's goods elsewhere | tap the site, choose *Change*, tap a depot |
@@ -399,8 +418,11 @@ right-click to send, space for the whole city, Escape to let go.
 
 ### 8.4 Learning it
 
-A guided first match against one slow bot explains one thing at a time, at the moment it matters. The
-mission line always shows the next concrete step.
+A guided first match against one slow bot explains one thing at a time, at the moment it matters.
+
+- **R-43** In every match a line of advice says what to do next for *this* mission, from what the player can see.
+  **Show me** moves the map there and points at it; **Do it for me** gives the order. It can be hidden, and
+  brought back from the mission card. A test plays the guided match by the advice alone and must win it.
 
 ---
 
@@ -540,8 +562,8 @@ src/bots/      the six styles, using the same orders as players
 src/net/       from Maze raid: room, signalling, link; new: sessions, handover, what each guest is told
 src/render/    WebGL2 scene, camera, markers, touch
 src/ui/        React: HUD, sheets, mission card, results; src/screens/ holds the full screens
-src/data/      balance.ts, budapest.json, texts
-tools/map/     OpenStreetMap → map file
+src/data/      balance.ts, budapest.json, budapest-hills.json, texts
+tools/map/     OpenStreetMap → map file, terrain → hills
 tools/balance/ simulator, fitter, gates
 ```
 

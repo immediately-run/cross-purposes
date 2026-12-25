@@ -2,14 +2,16 @@
 import { TRUCK_SEATS } from '../data/balance.ts';
 import { distance, pointOn } from './city.ts';
 import { edgeOf, onFoot, STEP, type Sim } from './sim.ts';
-import type { Mover, Team } from './types.ts';
+import { NEUTRAL, type Mover, type Team } from './types.ts';
 
-/** People walk and take the metro; vans go wherever a street or tunnel does; heavy vehicles only by road. */
-export type Travel = 'foot' | 'van' | 'wheels';
+/** People take the metro, unless they have somebody to hide; vans go wherever a street or tunnel does; heavy vehicles only by road. */
+export type Travel = 'foot' | 'escort' | 'van' | 'wheels';
 
-export const travelOf = (team: Team): Travel => (team.members.every((m) => onFoot(m.kind)) ? 'foot' : 'wheels');
+export const travelOf = (team: Team): Travel =>
+  team.aboard ? 'van' : !team.members.every((m) => onFoot(m.kind)) ? 'wheels' : team.cargo ? 'escort' : 'foot';
 
 export function teamSpeed(sim: Sim, team: Team): number {
+  if (team.aboard) return sim.bal.units.van.speed;
   let seats = 0;
   let people = 0;
   let walk = Infinity;
@@ -37,12 +39,12 @@ export function speedOn(sim: Sim, id: number, player: number, travel: Travel, sp
     const e = city.edges[id];
     if (e.metro) {
       if (travel !== 'foot') return 0;
-      const [a, b] = [city.siteAt[e.a], city.siteAt[e.b]];
-      return world.sites[a].owner === player && world.sites[b].owner === player ? bal.metroSpeed : 0;
+      const open = (n: number) => world.sites[city.siteAt[n]].owner === NEUTRAL || world.sites[city.siteAt[n]].owner === player;
+      return open(e.a) && open(e.b) ? e.length / bal.metroSeconds : 0;
     }
     if (e.bridge && world.bridges[e.bridge - 1] <= 0) return 0;
     if (net.blocked[id] && net.blocked[id] !== player + 1) return 0;
-    if (travel === 'foot') return speed;
+    if (travel === 'foot' || travel === 'escort') return speed;
     const room = (e.length * (e.level + 1) * (net.express[id] ? 2 : 1)) / bal.laneMetres;
     const jam = Math.max(1, sim.load[id] / Math.max(1.5, room));
     const pace = (net.express[id] ? bal.links.express.speed : 1) * (e.level === 0 ? 0.75 : 1);
@@ -50,7 +52,7 @@ export function speedOn(sim: Sim, id: number, player: number, travel: Travel, sp
   }
   const link = world.links[id - city.edges.length];
   if (link.hp <= 0) return 0;
-  if (link.kind === 'pontoon') return Math.min(travel === 'foot' ? speed : bal.links.pontoon.speed, bal.links.pontoon.speed);
+  if (link.kind === 'pontoon') return travel === 'foot' || travel === 'escort' ? Math.min(speed, bal.links.pontoon.speed) : bal.links.pontoon.speed;
   if (link.owner !== player || travel === 'wheels') return 0;
   return link.kind === 'track' ? bal.links.track.speed : Math.max(speed, bal.links.tunnel.speed);
 }
@@ -119,8 +121,10 @@ export function findWay(sim: Sim, from: number, to: number, player: number, trav
   heapKey.length = 0;
   heapNode.length = 0;
   const goal = city.nodes[to];
-  const fastest = 40;
-  const guess = (n: number) => distance(city.nodes[n].x, city.nodes[n].y, goal.x, goal.y) / fastest;
+  // Never more than the way can take: by the fastest link, or by the metro for those who may use it.
+  const fastest = Math.max(sim.bal.links.track.speed, speed * sim.bal.links.express.speed);
+  const ride = travel === 'foot' ? sim.bal.metroSeconds + city.toStation[to] / fastest : Infinity;
+  const guess = (n: number) => Math.min(distance(city.nodes[n].x, city.nodes[n].y, goal.x, goal.y) / fastest, city.toStation[n] / fastest + ride);
   cost[from] = 0;
   stamp[from] = round;
   via[from] = -1;
@@ -212,7 +216,7 @@ export function advance(sim: Sim, m: Mover, travel: Travel, speed: number): bool
     }
     const e = edgeOf(sim, m.edge);
     // Whoever is already on a bridge when it is cut gets off it.
-    const pace = Math.max(3, speedOn(sim, m.edge, m.owner, travel, speed));
+    const pace = e.metro ? e.length / sim.bal.metroSeconds : Math.max(3, speedOn(sim, m.edge, m.owner, travel, speed));
     const left = (e.length - m.along) / pace;
     if (left > time) {
       m.along += pace * time;

@@ -1,7 +1,7 @@
 // A running match: the city, the world and what can be worked out from the two.
 import type { Balance } from '../data/balance.ts';
 import { measure, type City, type Edge } from './city.ts';
-import { NEUTRAL, type GameEvent, type Goods, type Resource, type Team, type World } from './types.ts';
+import { NEUTRAL, type GameEvent, type Goods, type Mover, type Resource, type Team, type World } from './types.ts';
 
 /** Steps of the simulation per second. */
 export const RATE = 10;
@@ -104,6 +104,9 @@ export const tell = (sim: Sim, event: GameEvent): void => void sim.events.push(e
 export function tellAll(sim: Sim, event: GameEvent): void {
   sim.world.players.forEach((_, to) => sim.events.push({ ...event, to }));
 }
+
+/** On the metro: out of sight, and out of every fight. */
+export const underground = (sim: Sim, m: Mover): boolean => m.edge >= 0 && m.edge < sim.city.edges.length && sim.city.edges[m.edge].metro;
 
 export const teamById = (world: World, id: number): Team | undefined => world.teams.find((t) => t.id === id);
 

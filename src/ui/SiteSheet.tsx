@@ -1,9 +1,10 @@
 import { BALANCE } from '../data/balance.ts';
+import { blocked, FACILITIES, isCheap, priceAt } from '../lib/build.ts';
 import { FACILITY, SITE, siteName, UNIT, unitsText, type Step } from '../lib/describe.ts';
 import { faceOf } from '../render/overlay.ts';
 import type { City } from '../sim/city.ts';
-import { canPay, scaled } from '../sim/sim.ts';
-import { NEUTRAL, type Command, type Facility, type Resource, type UnitKind } from '../sim/types.ts';
+import { canPay } from '../sim/sim.ts';
+import { NEUTRAL, type Command, type Resource } from '../sim/types.ts';
 import type { View } from '../sim/view.ts';
 import Badge from './Badge.tsx';
 import Cost from './Cost.tsx';
@@ -17,15 +18,6 @@ interface Props {
   send: (c: Command) => void;
   onDepot: () => void;
   onClose: () => void;
-}
-
-const FACILITIES = Object.keys(BALANCE.convert) as Array<Exclude<Facility, 'hq'>>;
-
-/** Why this unit cannot be made now, or null. */
-function blocked(view: View, unit: UnitKind): string | null {
-  if (unit === 'van') return view.vans[0] >= view.vans[1] ? 'Needs a depot' : null;
-  if (unit === 'crew') return view.crews[0] >= view.crews[1] ? 'Four at most' : null;
-  return view.command[0] + BALANCE.units[unit].command > view.command[1] ? 'No command points' : null;
 }
 
 export default function SiteSheet({ view, city, site, step, send, onDepot, onClose }: Props) {
@@ -127,8 +119,8 @@ export default function SiteSheet({ view, city, site, step, send, onDepot, onClo
           {kind in view.goods && !s.facility && <p className="hint">It will no longer give {(kind as Resource)}.</p>}
           <div className="cards">
             {FACILITIES.filter((f) => f !== s.facility).map((f) => {
-              const cheap = BALANCE.convert[f].cheapIn.includes(kind);
-              const cost = scaled(BALANCE.convert[f].cost, cheap ? 0.5 : 1);
+              const cheap = isCheap(city, site, f);
+              const cost = priceAt(city, site, f);
               return (
                 <button key={f} type="button" className={cheap ? 'card cheap' : 'card'} disabled={!canPay(view.goods, cost)} onClick={() => send({ t: 'convert', site, facility: f })}>
                   <Icon name={f} size={26} />

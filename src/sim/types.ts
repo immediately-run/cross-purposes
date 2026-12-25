@@ -62,8 +62,12 @@ export interface Team extends Mover {
   cargo: Cargo | null;
   /** Tick of the last shot fired or taken. */
   fought: number;
-  /** In reach of the command network. */
-  linked: boolean;
+  /** Who inspires it: 0 nobody, 1 a lieutenant nearby, 2 the Head. */
+  led: 0 | 1 | 2;
+  /** The van it rides in or waits for, or -1. */
+  van: number;
+  /** It sits in that van. */
+  aboard: boolean;
 }
 
 export interface Worker extends Mover {
@@ -75,6 +79,12 @@ export interface Worker extends Mover {
   timer: number;
   load: number;
   res: Resource;
+  /** Where a player has sent it, to stay there; -1 while it finds its own work. */
+  post: number;
+  /** For a van: the only building it collects from, or -1 for any. */
+  only: number;
+  /** For a van: the team it fetches or carries, or -1. */
+  lift: number;
 }
 
 export interface Production {
@@ -165,12 +175,6 @@ export interface Player {
   delivered: number;
 }
 
-export interface PendingOrder {
-  at: number;
-  player: number;
-  command: Command;
-}
-
 export type GameEvent = { to: number } & (
   | { t: 'taken'; site: number; by: number }
   | { t: 'lost'; site: number; by: number }
@@ -194,7 +198,7 @@ export type GameEvent = { to: number } & (
   | { t: 'over' }
 );
 
-export type Refusal = 'cost' | 'command' | 'teams' | 'depots' | 'crew' | 'path' | 'place' | 'length' | 'busy';
+export type Refusal = 'cost' | 'command' | 'teams' | 'depots' | 'crew' | 'path' | 'place' | 'length' | 'busy' | 'vans';
 
 export interface World {
   seed: number;
@@ -213,7 +217,6 @@ export interface World {
   routes: Route[];
   /** Strength left of each named bridge; 0 is cut. */
   bridges: number[];
-  pending: PendingOrder[];
   /** Goes up whenever a way opens or closes, so that paths are worked out again. */
   network: number;
 }
@@ -226,6 +229,13 @@ export type Command =
   | { t: 'stance'; team: number; stance: Stance }
   | { t: 'merge'; team: number; into: number }
   | { t: 'split'; team: number; members: number[] }
+  /** Call a van for a team, the nearest or a certain one, or get out of it and walk. */
+  | { t: 'lift'; team: number; van?: number }
+  | { t: 'walk'; team: number }
+  /** Send a van or crew somewhere; a van sent to goods of ours collects only those. */
+  | { t: 'drive'; worker: number; node: number; site: number }
+  /** Let it find its own work again. */
+  | { t: 'auto'; worker: number }
   | { t: 'make'; site: number; unit: UnitKind }
   | { t: 'unmake'; site: number }
   | { t: 'convert'; site: number; facility: Facility }

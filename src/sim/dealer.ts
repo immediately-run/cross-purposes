@@ -4,7 +4,7 @@ import { distance, type City } from './city.ts';
 import { findWay } from './network.ts';
 import { createSim, random, refreshNetwork, RESOURCES, type Sim } from './sim.ts';
 import { newTeam, newWorker } from './make.ts';
-import { stepCommand, stepSight } from './sight.ts';
+import { stepLead, stepSight } from './sight.ts';
 import { NEUTRAL, type Mission, type MissionKind, type World } from './types.ts';
 
 export const MISSIONS: MissionKind[] = ['extraction', 'heist', 'data', 'haul', 'relocation', 'lifeline'];
@@ -24,7 +24,7 @@ function emptyWorld(city: City, seed: number, names: string[], bal: Balance): Wo
       owner: NEUTRAL, facility: null, stock: RESOURCES.includes(s.kind as never) ? bal.economy.siteStock : 0,
       queue: [], tap: NEUTRAL, taker: NEUTRAL, taking: 0,
     })),
-    teams: [], workers: [], links: [], jobs: [], routes: [], bridges: city.file.bridges.map(() => bal.bridge.hp), pending: [], network: 0,
+    teams: [], workers: [], links: [], jobs: [], routes: [], bridges: city.file.bridges.map(() => bal.bridge.hp), network: 0,
   };
 }
 
@@ -62,7 +62,7 @@ export function deal(city: City, bal: Balance, seed: number, names: string[], fi
   });
   dealGuards(sim, homes);
   refreshNetwork(sim);
-  stepCommand(sim);
+  stepLead(sim);
   stepSight(sim);
   return sim;
 }
@@ -118,7 +118,7 @@ function dealMission(sim: Sim, kind: MissionKind, homes: number[], p: number, us
   /** A site at about this distance from a place, not on top of anybody's headquarters. */
   const near = (from: number, want: number, kinds: string[], not: number[] = []): number => {
     const fit = city.sites.filter((s) => !used.has(s.id) && !not.includes(s.id) && (kinds.length === 0 || kinds.includes(s.kind)) &&
-      others.every((h) => apart(h, s.id) > 350) && apart(home.id, s.id) > 350);
+      others.every((h) => apart(h, s.id) > 350) && apart(home.id, s.id) > 200);
     const ranked = fit.map((s) => ({ id: s.id, off: Math.abs(apart(from, s.id) - want) })).sort((a, b) => a.off - b.off);
     return pick(ranked.slice(0, 5)).id;
   };
@@ -126,33 +126,34 @@ function dealMission(sim: Sim, kind: MissionKind, homes: number[], p: number, us
   const res = () => pick(['food', 'fuel', 'metal'] as const);
   switch (kind) {
     case 'extraction': {
-      const a = near(home.id, 1100, ['hotel', 'gov', 'museum', 'police']);
-      const b = near(a, 700, ['hotel', 'gov', 'museum', 'police'], [a]);
-      const c = near(b, 700, ['hotel', 'gov', 'museum', 'police'], [a, b]);
-      const exit = near(b, 2500, ['station'], [a, b, c]);
+      // The search starts around the corner and widens; only the way out leads across town.
+      const a = near(home.id, 450, ['hotel', 'gov', 'museum', 'police']);
+      const b = near(home.id, 650, ['hotel', 'gov', 'museum', 'police'], [a]);
+      const c = near(home.id, 850, ['hotel', 'gov', 'museum', 'police'], [a, b]);
+      const exit = near(home.id, 2400, ['station'], [a, b, c]);
       return { ...m, sites: [a, b, c, exit], secret: 0, need: 3 };
     }
     case 'heist': {
-      const from = near(home.id, 1200, ['museum']);
+      const from = near(home.id, 550, ['museum']);
       const to = near(from, 1500 * effort, ['hotel', 'station', 'comms'], [from]);
       return { ...m, sites: [from, to] };
     }
     case 'data': {
-      const a = near(home.id, 1000, ['gov']);
-      const b = near(a, 800, ['gov', 'museum'], [a]);
-      const c = near(b, 800, ['gov', 'museum'], [a, b]);
-      return { ...m, sites: [a, b, c, near(home.id, 900, ['comms'], [a, b, c])], need: Math.round(bal.missions.infiltrate * effort) };
+      const a = near(home.id, 450, ['gov', 'museum']);
+      const b = near(home.id, 700, ['gov', 'museum'], [a]);
+      const c = near(home.id, 1000, ['gov', 'museum'], [a, b]);
+      return { ...m, sites: [a, b, c, near(home.id, 800, ['comms'], [a, b, c])], need: Math.round(bal.missions.infiltrate * effort) };
     }
     case 'haul':
-      return { ...m, sites: [near(home.id, 1300, [])], need: Math.round((bal.missions.haulGoods * effort) / bal.economy.vanLoad) * bal.economy.vanLoad, res: res() };
+      return { ...m, sites: [near(home.id, 750, [])], need: Math.round((bal.missions.haulGoods * effort) / bal.economy.vanLoad) * bal.economy.vanLoad, res: res() };
     case 'relocation': {
       const across = city.sites.filter((s) => city.bank[s.node] !== city.bank[home.node] && !used.has(s.id) &&
         others.every((h) => apart(h, s.id) > 450));
-      const ranked = across.sort((s, t) => Math.abs(apart(home.id, s.id) - 1500) - Math.abs(apart(home.id, t.id) - 1500));
+      const ranked = across.sort((s, t) => Math.abs(apart(home.id, s.id) - 1100) - Math.abs(apart(home.id, t.id) - 1100));
       return { ...m, sites: [pick(ranked.slice(0, 6)).id], need: Math.max(1, Math.round(bal.missions.relocationLoads * effort)), res: res() };
     }
     case 'lifeline': {
-      const a = near(home.id, 700, []);
+      const a = near(home.id, 450, []);
       let b = near(a, 850, [], [a]);
       // The two ends must be close enough by street for a track.
       for (let i = 0; i < 8; i++) {
@@ -177,6 +178,5 @@ function dealGuards(sim: Sim, homes: number[]): void {
     if (n === 0 || homes.includes(site)) return;
     const guards = newTeam(sim, NEUTRAL, city.sites[site].node, Array.from({ length: n }, () => ({ kind: 'rifles' as const, hp: bal.units.rifles.hp })));
     guards.inside = site;
-    guards.linked = false;
   });
 }

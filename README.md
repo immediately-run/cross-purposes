@@ -23,7 +23,10 @@ bridges, banks and fuel stations. The first to finish wins.
 | Look around | Drag, pinch, or tap the small map |
 | See the whole city | The layers button, or the space bar |
 | Use a building | With no team selected, tap it |
-| Build roads, tunnels, tracks, bridges | The hammer |
+| Make a unit, a building, a road | **Build**: it finds the right place or leads you there |
+| Don't know what to do | **Show me** or **Do it for me** in the line of advice |
+| Move people fast | They take the metro by themselves; for a van, select the team and tap *Van* |
+| Order a van or crew | Tap it, then a place. Otherwise they find their own work |
 | Point something out to everybody | With no team selected, hold |
 
 On a computer the wheel zooms, the right button gives orders, 1 to 6 pick a team and Escape lets go.
@@ -67,4 +70,7 @@ npm run balance  # how the missions and styles do, in about a minute
 
 The code is under the [MIT licence](LICENSE). The map, `src/data/budapest.json`, is made from
 [OpenStreetMap](https://www.openstreetmap.org/copyright) and is under the
-[Open Database License](src/data/LICENSE-ODbL.md).
+[Open Database License](src/data/LICENSE-ODbL.md). The hills, `src/data/budapest-hills.json`, are
+made from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/): Europe terrain data produced using
+Copernicus data and information funded by the European Union - EU-DEM layers; global GMTED2010 and SRTM terrain
+data courtesy of the U.S. Geological Survey. See [LICENSE-hills.md](src/data/LICENSE-hills.md).

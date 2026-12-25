@@ -18,7 +18,7 @@ export function shadowOf(city: City, view: View): Sim {
     links[i] = { ...gone, kind: l.kind, owner: l.owner, a: l.a, b: l.b, hp: 1, covers: l.covers, known: [view.me], length: Math.hypot(a.x - b.x, a.y - b.y) };
   }
   const world = {
-    players: [], teams: [], workers: [], jobs: [], routes: [], pending: [], links, network: 0, tick: view.tick,
+    players: [], teams: [], workers: [], jobs: [], routes: [], links, network: 0, tick: view.tick,
     sites: view.sites.map((s) => ({ ...s, tap: -1 })), bridges: view.bridges,
   } as unknown as World;
   return createSim(city, BALANCE, world);

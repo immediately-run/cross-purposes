@@ -1,14 +1,14 @@
 // One tenth of a second of the match.
 import { TEAM_LIMIT, TEAM_SIZE } from '../data/balance.ts';
 import { distance } from './city.ts';
-import { apply } from './commands.ts';
+import { apply, dismount, nearestDepot } from './commands.ts';
 import { fits, isResource, newTeam, newWorker } from './make.ts';
 import { canHit, soldiers, stepCombat } from './combat.ts';
 import { deliver, haulFor, stepEnd, stepMissions } from './missions.ts';
-import { advance, ahead, findWay, headFor, teamSpeed, travelOf } from './network.ts';
-import { stepCommand, stepSight } from './sight.ts';
+import { advance, ahead, headFor, teamSpeed, travelOf } from './network.ts';
+import { stepLead, stepSight } from './sight.ts';
 import { calmFor, onFoot, pay, refreshNetwork, STEP, tell, undercover, type Sim } from './sim.ts';
-import { NEUTRAL, type Job, type Member, type Route, type Site, type Team, type TeamUnit, type UnitKind, type Worker } from './types.ts';
+import { NEUTRAL, type Job, type Member, type Route, type Site, type Team, type TeamUnit, type UnitKind, type Worker, type World } from './types.ts';
 
 const HALF = 5;
 
@@ -17,11 +17,6 @@ export function step(sim: Sim): void {
   if (world.over) return;
   world.tick++;
   refreshNetwork(sim);
-  if (world.pending.length > 0) {
-    const due = world.pending.filter((p) => p.at <= world.tick);
-    world.pending = world.pending.filter((p) => p.at > world.tick);
-    for (const p of due) apply(sim, p.player, p.command, true);
-  }
   for (const t of world.teams) if (t.owner !== NEUTRAL) stepTeam(sim, t);
   for (const w of world.workers) stepWorker(sim, w);
   if (world.tick % HALF === 0) {
@@ -30,7 +25,7 @@ export function step(sim: Sim): void {
     stepSites(sim);
     stepMissions(sim);
     heal(sim);
-    stepCommand(sim);
+    stepLead(sim);
     stepSight(sim);
     stepEnd(sim);
   }
@@ -51,13 +46,18 @@ export function countLoad(sim: Sim): void {
 const JOIN_WITHIN = 60;
 function stepTeam(sim: Sim, t: Team): void {
   const { world, city } = sim;
+  if (t.van >= 0 && waits(sim, t)) return;
   const order = t.orders[0];
   if (!order) {
+    if (t.aboard) dismount(sim, t);
     if (t.path.length > 0 || t.edge >= 0) advance(sim, t, travelOf(t), teamSpeed(sim, t));
     return;
   }
   // Teams told to fight stop for it; quiet ones keep going.
-  if (t.stance === 'engage' && world.tick - t.fought < 8 && t.fought >= 0 && order.t !== 'cut' && inReach(sim, t)) return;
+  if (t.stance === 'engage' && world.tick - t.fought < 8 && t.fought >= 0 && order.t !== 'cut' && inReach(sim, t)) {
+    if (t.aboard) dismount(sim, t);
+    return;
+  }
 
   if (order.t === 'join') {
     const into = world.teams.find((o) => o.id === order.team);
@@ -94,6 +94,7 @@ function stepTeam(sim: Sim, t: Team): void {
   const goal = order.node;
   if (t.edge < 0 && t.node === goal) {
     t.path = [];
+    if (t.aboard && t.orders.length === 1) dismount(sim, t);
     if (order.t === 'cut') return cut(sim, t);
     if (order.site >= 0 && t.inside !== order.site) {
       t.inside = order.site;
@@ -113,6 +114,26 @@ function stepTeam(sim: Sim, t: Team): void {
   if (t.edge < 0 && t.path.length === 0 && t.node !== goal) {
     if (city.nodes[goal] && !headFor(sim, t, goal, travelOf(t), teamSpeed(sim, t))) t.orders.shift();
   }
+}
+
+/** True while a team stands and waits for its van; gets in once the van is there. */
+function waits(sim: Sim, t: Team): boolean {
+  const van = sim.world.workers.find((w) => w.id === t.van);
+  if (!van) {
+    dismount(sim, t);
+    return false;
+  }
+  if (t.aboard) return false;
+  // Somebody in the middle of a street walks on to the next corner.
+  if (t.edge >= 0) {
+    t.path = [];
+    advance(sim, t, travelOf(t), teamSpeed(sim, t));
+    return true;
+  }
+  if (van.edge >= 0 || van.node !== t.node) return true;
+  t.aboard = true;
+  t.path = [];
+  return false;
 }
 
 function leave(t: Team): void {
@@ -172,6 +193,10 @@ function canTake(sim: Sim, t: Team, s: Site): boolean {
   return s.owner === NEUTRAL ? t.members.some((m) => onFoot(m.kind)) : soldiers(sim, t) && t.members.some((m) => onFoot(m.kind));
 }
 
+/** The Head sees to it in person. */
+const headIn = (world: World, site: number, owner: number): boolean =>
+  world.teams.some((t) => t.inside === site && t.owner === owner && t.members.some((m) => m.kind === 'head'));
+
 function stepSites(sim: Sim): void {
   const { world, bal } = sim;
   const { siteStock, refill } = bal.economy;
@@ -184,7 +209,7 @@ function stepSites(sim: Sim): void {
     const { kind } = sim.city.sites[i];
     if (isResource(kind) && s.stock < siteStock) s.stock = Math.min(siteStock, s.stock + refill[kind] * half);
     if (s.queue.length > 0 && s.owner !== NEUTRAL) {
-      s.queue[0].left -= half;
+      s.queue[0].left -= half * (headIn(world, i, s.owner) ? bal.lead.make : 1);
       if (s.queue[0].left <= 0) {
         const next = s.queue.shift()!;
         // With all teams in use it waits here, and lets the others pass.
@@ -224,7 +249,7 @@ function stepSites(sim: Sim): void {
       s.taker = taker;
       s.taking = 0;
     }
-    s.taking += half;
+    s.taking += half * Math.max(...takers.map((t) => (t.led === 2 ? bal.lead.head.take : t.led === 1 ? bal.lead.lieutenant.take : 1)));
     if (s.taking >= (s.owner === NEUTRAL ? bal.take.neutral : bal.take.rival)) take(sim, i, taker);
   });
 }
@@ -244,23 +269,8 @@ function take(sim: Sim, i: number, by: number): void {
   // Goods start flowing to the nearest depot without being asked.
   if (sim.bal.economy.siteStock > 0 && isResource(city.sites[i].kind)) {
     const depot = nearestDepot(sim, by, i);
-    if (depot >= 0) apply(sim, by, { t: 'route', from: i, to: depot }, true);
+    if (depot >= 0) apply(sim, by, { t: 'route', from: i, to: depot });
   }
-}
-
-export function nearestDepot(sim: Sim, player: number, site: number): number {
-  const { world, city } = sim;
-  let best = -1;
-  let least = Infinity;
-  world.sites.forEach((s, i) => {
-    if (s.owner !== player || (s.facility !== 'hq' && s.facility !== 'depot')) return;
-    const way = findWay(sim, city.sites[site].node, city.sites[i].node, player, 'van', sim.bal.units.van.speed);
-    if (way && way.seconds < least) {
-      least = way.seconds;
-      best = i;
-    }
-  });
-  return best;
 }
 
 /** What goes together without being asked: agents, trucks and the Head keep to themselves. */
@@ -303,7 +313,7 @@ function chooseRoute(sim: Sim, w: Worker): Route | null {
   let best: Route | null = null;
   let least = Infinity;
   for (const r of world.routes) {
-    if (r.owner !== w.owner) continue;
+    if (r.owner !== w.owner || (w.only >= 0 && r.from !== w.only)) continue;
     let busy = 0;
     for (const o of world.workers) if (o.kind === 'van' && o.task === r.id && o.id !== w.id) busy++;
     let need: number;
@@ -324,8 +334,35 @@ function chooseRoute(sim: Sim, w: Worker): Route | null {
   return best;
 }
 
+/** Fetch a team, or carry it: then the van is wherever the team is. */
+function stepLift(sim: Sim, w: Worker): void {
+  const t = sim.world.teams.find((o) => o.id === w.lift);
+  if (!t || t.van !== w.id) {
+    w.lift = -1;
+    w.path = [];
+    return;
+  }
+  if (t.aboard) {
+    Object.assign(w, { x: t.x, y: t.y, node: t.node, edge: t.edge, along: t.along, path: [] });
+    return;
+  }
+  const to = ahead(sim, t);
+  if (sim.world.tick % 10 === 0 || (w.path.length === 0 && w.edge < 0 && w.node !== to)) {
+    if (!send(sim, w, to)) return dismount(sim, t);
+  }
+  drive(sim, w);
+}
+
+/** Go where the player sent it, and stay. */
+function stepPost(sim: Sim, w: Worker): void {
+  if (w.edge < 0 && w.path.length === 0 && (w.node === w.post || !send(sim, w, w.post))) return;
+  drive(sim, w);
+}
+
 function stepVan(sim: Sim, w: Worker): void {
   const { world, bal, city } = sim;
+  if (w.lift >= 0) return stepLift(sim, w);
+  if (w.post >= 0) return stepPost(sim, w);
   const route = w.task >= 0 ? world.routes.find((r) => r.id === w.task) : undefined;
   if (!route && w.state !== 'idle') {
     w.state = 'idle';
@@ -418,6 +455,11 @@ function unload(sim: Sim, w: Worker, route: Route): void {
 
 function stepCrew(sim: Sim, w: Worker): void {
   const { world, bal } = sim;
+  if (w.post >= 0) {
+    stepPost(sim, w);
+    if (w.edge < 0 && w.path.length === 0) w.post = -1;
+    return;
+  }
   let job = world.jobs.find((j) => j.crew === w.id);
   if (!job) {
     w.state = 'idle';
@@ -446,7 +488,7 @@ function stepCrew(sim: Sim, w: Worker): void {
     return;
   }
   const shop = world.sites.some((s) => s.owner === w.owner && s.facility === 'workshop');
-  job.left -= STEP * (shop ? bal.workshopBonus : 1);
+  job.left -= STEP * (shop ? bal.workshopBonus : 1) * (job.site >= 0 && headIn(world, job.site, w.owner) ? bal.lead.make : 1);
   if (job.left > 0) return;
   world.jobs = world.jobs.filter((j) => j !== job);
   w.state = 'idle';

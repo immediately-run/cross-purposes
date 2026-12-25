@@ -75,9 +75,17 @@ export const BALANCE = {
     lootShare: 0.6,
   },
 
-  command: { base: 6, perLieutenant: 4, max: 24, rangeHead: 600, rangeLieutenant: 420, rangeComms: 650, rangeHq: 500, delay: 4 },
+  command: { base: 6, perLieutenant: 4, max: 24 },
 
-  sight: { near: 60, far: 170, site: 120 },
+  /** What it does for teams to have a leader nearby: how far it reaches, and how much harder they fight and faster they take buildings. */
+  lead: {
+    head: { range: 260, fight: 1.3, take: 1.6 },
+    lieutenant: { range: 160, fight: 1.15, take: 1.25 },
+    /** How much faster things are made and converted in the building the Head is in. */
+    make: 1.6,
+  },
+
+  sight: { near: 60, far: 170, site: 120, /** How far a telecom site hears, walls or not. */ comms: 450 },
 
   take: { neutral: 10, rival: 20, tap: 30 },
 
@@ -110,13 +118,14 @@ export const BALANCE = {
   workshopBonus: 1.5,
 
   bridge: { hp: 900, repairMetal: 120, repairSeconds: 45 },
-  metroSpeed: 26,
+  /** From any station to any other, on foot. */
+  metroSeconds: 15,
   /** Metres of lane a vehicle needs before a street slows down. */
   laneMetres: 110,
 
   missions: {
     /** Scales the work of each mission until all take the same time; fitted by simulation. */
-    effort: { extraction: 2.2, heist: 0.9, data: 2.48, haul: 0.92, relocation: 0.75, lifeline: 0.72 } as Record<MissionKind, number>,
+    effort: { extraction: 2.12, heist: 1.64, data: 2.19, haul: 0.85, relocation: 0.68, lifeline: 0.61 } as Record<MissionKind, number>,
     /** Seconds in each hiding place, and at the object with the truck. */
     search: 45,
     load: 20,
@@ -135,7 +144,7 @@ export const BALANCE = {
   },
 
   /** Seconds. */
-  clock: { curfew: 22 * 60, end: 30 * 60, /** How much faster mission work goes from curfew on. */ rush: 2 },
+  clock: { curfew: 21 * 60, end: 30 * 60, /** How much faster mission work goes from curfew on. */ rush: 2 },
 };
 
 export type Balance = typeof BALANCE;

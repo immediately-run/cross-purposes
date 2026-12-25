@@ -2,7 +2,7 @@
 // leaves the host for another phone: nothing in here is a secret from its player.
 import { vanLimit } from './commands.ts';
 import { hotSite } from './missions.ts';
-import { calmFor, commandLimit, commandUsed, type Sim } from './sim.ts';
+import { calmFor, commandLimit, commandUsed, underground, type Sim } from './sim.ts';
 import { NEUTRAL, type Facility, type Goods, type Job, type LinkKind, type Mission, type Order, type PoolUnit, type Production, type Route, type Stance, type TeamUnit } from './types.ts';
 
 export interface TeamView {
@@ -17,7 +17,10 @@ export interface TeamView {
   fighting: boolean;
   /** 0 nothing, 1 a person, 2 an object. */
   cargo: 0 | 1 | 2;
-  linked: boolean;
+  /** Who inspires it: 0 nobody, 1 a lieutenant, 2 the Head. */
+  led: 0 | 1 | 2;
+  /** 0 on its own feet or wheels, 1 waiting for a van, 2 in it, 3 on the metro. */
+  ride: 0 | 1 | 2 | 3;
 }
 
 export interface WorkerView {
@@ -54,6 +57,16 @@ export interface LinkView {
   covers: number[];
 }
 
+/** What one of our own vans or crews is doing. */
+export interface OwnWorker {
+  id: number;
+  /** Route of a van or job of a crew, or -1. */
+  task: number;
+  post: number;
+  only: number;
+  lift: number;
+}
+
 /** Our own teams have more to tell. */
 export interface OwnTeam {
   id: number;
@@ -78,6 +91,7 @@ export interface View {
   teams: TeamView[];
   own: OwnTeam[];
   workers: WorkerView[];
+  staff: OwnWorker[];
   sites: SiteView[];
   links: LinkView[];
   /** Strength of each named bridge, 0 to 1. */
@@ -115,7 +129,7 @@ export function viewFor(sim: Sim, me: number): View {
       id: t.id, owner: t.owner, x: Math.round(t.x), y: Math.round(t.y), kinds: t.members.map((m) => m.kind),
       health: t.members.map((m) => percent(m.hp / bal.units[m.kind].hp)), inside: t.inside,
       fighting: calmFor(world, t) < 1.5, cargo: t.cargo ? (t.cargo.kind === 'person' ? 1 : 2) : 0,
-      linked: t.owner !== me || t.linked,
+      led: t.led, ride: underground(sim, t) ? 3 : t.aboard ? 2 : t.van >= 0 ? 1 : 0,
     })),
     own: world.teams.filter((t) => t.owner === me).map((t) => ({
       id: t.id, stance: t.stance, orders: t.orders, work: Math.round(t.work),
@@ -123,13 +137,15 @@ export function viewFor(sim: Sim, me: number): View {
     workers: world.workers.filter((w) => watching || sees.workers.has(w.id)).map((w) => ({
       id: w.id, owner: w.owner, x: Math.round(w.x), y: Math.round(w.y), kind: w.kind, load: w.load > 0 ? 1 : 0,
     })),
+    staff: world.workers.filter((w) => w.owner === me).map((w) => ({
+      id: w.id, task: w.kind === 'van' ? w.task : (world.jobs.find((j) => j.crew === w.id)?.id ?? -1), post: w.post, only: w.only, lift: w.lift,
+    })),
     sites: world.sites.map((s, i) => {
       const seen = watching || sees.sites[i] === 1;
       const [owner, facility] = seen ? [s.owner, s.facility] : player.seen[i];
       const limit = s.owner === NEUTRAL ? bal.take.neutral : bal.take.rival;
       return {
         owner, facility, seen,
-        // What our own people are doing is known even where they cannot report what they see.
         taker: seen || s.taker === me ? s.taker : NEUTRAL, taking: seen || s.taker === me ? Math.ceil((s.taking / limit) * 20) / 20 : 0,
         stock: seen ? Math.round((s.stock / bal.economy.siteStock) * 20) / 20 : 1,
         queue: s.owner === me ? s.queue.map((q) => ({ unit: q.unit, left: Math.ceil(q.left) })) : [], tapped: s.tap === me,

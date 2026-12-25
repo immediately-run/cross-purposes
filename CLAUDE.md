@@ -14,6 +14,7 @@ together with the rules.
 | `src/net/` | Sessions, WebRTC, handover. `table.ts` is one match with its seats |
 | `src/render/` | WebGL ground and houses, canvas markers, touch |
 | `src/ui/`, `src/screens/` | Panels and screens |
+| `src/lib/advice.ts` | What the game tells a player to do next, and does for them. Check with `node tools/balance/advice.ts` |
 | `tools/map/` | Makes `src/data/budapest.json` from OpenStreetMap |
 | `tools/balance/` | Plays matches without graphics |
 

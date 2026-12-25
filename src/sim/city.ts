@@ -54,6 +54,8 @@ export interface City {
   around: number[][];
   sites: SiteDef[];
   siteAt: Int32Array;
+  /** Metres from each junction to the nearest station, as the crow flies. */
+  toStation: Float64Array;
   bridgeNodes: number[][];
   bridgeAt: Array<{ x: number; y: number }>;
   /** Which bank a junction is on, 0 or 1, from the network with every bridge gone. */
@@ -99,9 +101,12 @@ export function createCity(file: MapFile): City {
   };
   for (const [a, b, level, bridge, ...inner] of file.edges) addEdge(a, b, level, bridge, inner, false);
   const sites = file.sites.map(([kind, name, x, y, node], id) => ({ id, kind, name, x, y, node }) as SiteDef);
-  for (const { stops } of file.metro) {
-    for (let i = 1; i < stops.length; i++) addEdge(sites[stops[i - 1]].node, sites[stops[i]].node, 3, 0, [], true);
-  }
+  // The metro goes from every station to every other; changing trains is part of the ride.
+  const stations = sites.filter((s) => s.kind === 'station');
+  stations.forEach((s, i) => {
+    for (const t of stations.slice(i + 1)) addEdge(s.node, t.node, 3, 0, [], true);
+  });
+  const toStation = Float64Array.from(nodes, (n) => Math.min(...stations.map((s) => distance(n.x, n.y, nodes[s.node].x, nodes[s.node].y))));
 
   const siteAt = new Int32Array(nodes.length).fill(-1);
   for (const s of sites) siteAt[s.node] = s.id;
@@ -145,7 +150,7 @@ export function createCity(file: MapFile): City {
   for (const b of file.buildings) fillWalls(unpack(b, 3), walls, cols);
 
   return {
-    file, width: file.width, height: file.height, nodes, edges, around, sites, siteAt,
+    file, width: file.width, height: file.height, nodes, edges, around, sites, siteAt, toStation,
     bridgeNodes: bridgeNodes.map((s) => [...s]), bridgeAt, bank, walls, cols,
   };
 }

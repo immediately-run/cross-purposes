@@ -3,7 +3,7 @@ import type { Facility, LinkKind, MissionKind, SiteKind, UnitKind } from '../sim
 
 export type IconName = SiteKind | Facility | UnitKind | LinkKind | MissionKind
   | 'stop' | 'quiet' | 'engage' | 'split' | 'merge' | 'build' | 'close' | 'undo' | 'more' | 'cut' | 'repair' | 'route'
-  | 'target' | 'sound' | 'mute' | 'help' | 'person' | 'object' | 'offline' | 'check' | 'layers' | 'command';
+  | 'target' | 'sound' | 'mute' | 'help' | 'person' | 'object' | 'check' | 'layers' | 'command';
 
 export const ICONS: Record<IconName, string> = {
   money: 'M3 9l9-6 9 6M4 9h16M6 10v8M10 10v8M14 10v8M18 10v8M3 20h18',
@@ -60,7 +60,6 @@ export const ICONS: Record<IconName, string> = {
   help: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.700.400-1 .900-1 1.700M12 17h.100',
   person: 'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21a8 8 0 0 1 16 0',
   object: 'M12 3l8 6-8 12L4 9zM4 9h16',
-  offline: 'M2 2l20 20M8 13a5.500 5.500 0 0 1 2-1M5 10a10 10 0 0 1 4-2.500M12 17h.100M14 8c2 .400 3.600 1.200 5 2',
   check: 'M4 12l6 6L20 6',
   layers: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',
   command: 'M12 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4M7 17a7 7 0 0 1 0-10M17 17a7 7 0 0 0 0-10',

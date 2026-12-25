@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { BALANCE } from '../data/balance.ts';
 import { UNIT, unitsText } from '../lib/describe.ts';
+import { onFoot } from '../sim/sim.ts';
 import type { Command } from '../sim/types.ts';
 import type { OwnTeam, TeamView } from '../sim/view.ts';
 import Icon from './Icon.tsx';
@@ -9,12 +11,14 @@ interface Props {
   own: OwnTeam;
   canSplit: boolean;
   others: number;
+  /** There is a van it could call. */
+  vans: boolean;
   send: (c: Command) => void;
   onJoin: () => void;
 }
 
 /** What the selected team can be told besides where to go. */
-export default function TeamPanel({ team, own, canSplit, others, send, onJoin }: Props) {
+export default function TeamPanel({ team, own, canSplit, others, vans, send, onJoin }: Props) {
   const [splitting, setSplitting] = useState(false);
   const [picked, setPicked] = useState<number[]>([]);
   const quiet = own.stance === 'quiet';
@@ -57,9 +61,18 @@ export default function TeamPanel({ team, own, canSplit, others, send, onJoin }:
     <section className="panel" aria-label="Selected team">
       <p className="panel-title">
         {unitsText(team.kinds)}
-        <small>{team.linked ? (own.orders.length > 1 ? `${own.orders.length} orders` : 'Tap where to go') : 'Out of reach: orders take 4 s'}</small>
+        <small>
+          {team.ride === 1 ? 'Waits for a van' : team.ride === 2 ? 'In a van' : team.ride === 3 ? 'On the metro' : own.orders.length > 1 ? `${own.orders.length} orders` : 'Tap where to go'}
+          {team.led > 0 && `. Your ${team.led === 2 ? 'Head' : 'lieutenant'} is near: fights ${Math.round((BALANCE.lead[team.led === 2 ? 'head' : 'lieutenant'].fight - 1) * 100)}% harder`}
+        </small>
       </p>
-      <div className="tools">
+      <div className="tools many">
+        {team.kinds.every((k) => onFoot(k)) && (
+          <button type="button" className="tool" disabled={!vans || team.ride === 3} onClick={() => send({ t: team.ride === 0 ? 'lift' : 'walk', team: team.id })}>
+            <Icon name={team.ride === 0 ? 'van' : 'rifles'} />
+            {team.ride === 0 ? 'Van' : 'Walk'}
+          </button>
+        )}
         <button type="button" className="tool" onClick={() => send({ t: 'stance', team: team.id, stance: quiet ? 'engage' : 'quiet' })}>
           <Icon name={quiet ? 'quiet' : 'engage'} />
           {quiet ? 'Quiet' : 'Engage'}

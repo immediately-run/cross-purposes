@@ -43,6 +43,9 @@ export default function MenuSheet({ solo, isHost, muted, onMuted, onHelp, onEnd,
           Leave
         </button>
       )}
+      <p className="hint">
+        Map: © OpenStreetMap contributors. Hills: Copernicus data funded by the European Union (EU-DEM layers); GMTED2010 and SRTM courtesy of the U.S. Geological Survey.
+      </p>
     </section>
   );
 }

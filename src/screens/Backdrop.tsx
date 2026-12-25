@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { budapest } from '../data/city.ts';
+import { budapest, budapestHills } from '../data/city.ts';
 import { createCamera, keepInside } from '../render/camera.ts';
 import { createScene } from '../render/scene.ts';
 
@@ -9,7 +9,7 @@ export default function Backdrop() {
   useEffect(() => {
     const el = canvas.current!;
     const city = budapest();
-    const scene = createScene(el, city);
+    const scene = createScene(el, city, budapestHills());
     if (!scene) return;
     const cam = { ...createCamera(city), x: 2300, y: 1500, zoom: 0.42 };
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -34,7 +34,7 @@ export default function Backdrop() {
         cam.y = 1650 + Math.sin(now / 31_000) * 500;
       }
       keepInside(cam, city);
-      scene.draw(cam);
+      scene.draw(cam, null);
     };
     request = requestAnimationFrame(frame);
     return () => {

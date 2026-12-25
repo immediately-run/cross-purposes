@@ -12,9 +12,12 @@ interface Props {
   send: (c: Command) => void;
   onShow: (site: number) => void;
   onClose: () => void;
+  /** Switches the advice on or off. */
+  advised: boolean;
+  onAdvice: () => void;
 }
 
-export default function MissionSheet({ view, city, step, first, send, onShow, onClose }: Props) {
+export default function MissionSheet({ view, city, step, first, send, onShow, onClose, advised, onAdvice }: Props) {
   const m = view.mission;
   const { name, brief, steps } = MISSION[m.kind];
   return (
@@ -53,6 +56,12 @@ export default function MissionSheet({ view, city, step, first, send, onShow, on
           </button>
         ))}
       </div>
+      {!first && (
+        <button type="button" className="tool wide" onClick={onAdvice}>
+          <Icon name="help" size={18} />
+          {advised ? 'Hide the advice' : 'Show me how, step by step'}
+        </button>
+      )}
       <p className="hint">
         Only you know this mission. In its last step everybody is told where. The first to finish wins; lose your Head and you are out.
       </p>

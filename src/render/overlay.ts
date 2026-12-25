@@ -1,12 +1,15 @@
-// Everything that moves or can be tapped, drawn over the city on a plain canvas: sites, teams, vans,
-// routes, links and orders. Sizes are in CSS pixels, so a marker is as big as a finger needs it.
+// What can be tapped and what is planned, drawn over the city on a plain canvas: sites, routes, links,
+// orders, and a tag at the feet of every team. Sizes are in CSS pixels, so that a finger can hit them.
 import { ICONS, type IconName } from '../data/icons.ts';
 import type { City } from '../sim/city.ts';
 import { NEUTRAL, type LinkKind, type UnitKind } from '../sim/types.ts';
-import type { TeamView, View } from '../sim/view.ts';
-import { screenX, screenY, type Camera } from './camera.ts';
+import { BALANCE } from '../data/balance.ts';
+import type { View } from '../sim/view.ts';
+import { FLAT, screenX, screenY, type Camera } from './camera.ts';
+import type { Hills } from './hills.ts';
 import type { Motion } from './motion.ts';
 import { colorOf, shapeOf, type Shape } from './palette.ts';
+import { FIGURES_FROM, headroom, type Placed } from './units.ts';
 
 /** Something that just happened, shown on the map for a moment. */
 export interface Mark {
@@ -26,8 +29,11 @@ export interface Plan {
 export interface Drawing {
   view: View;
   motion: Motion;
+  hills: Hills;
+  placed: Placed[];
   /** What is selected. */
   team: number;
+  worker: number;
   site: number;
   /** Sites to point out: mission targets, or the choices for the next tap. */
   targets: number[];
@@ -36,6 +42,8 @@ export interface Drawing {
   start: number;
   plan: Plan | null;
   marks: Mark[];
+  /** A place to point at with an arrow. */
+  point: { x: number; y: number } | null;
   lines: { orders: number[]; routes: Array<{ points: number[]; mission: boolean; strong: boolean }>; links: Array<{ kind: LinkKind; owner: number; points: number[] }> };
 }
 
@@ -76,19 +84,12 @@ export const faceOf = (t: { kinds: UnitKind[] }): UnitKind => {
   return [...RANK].sort((a, b) => count(b) - count(a) || RANK.indexOf(a) - RANK.indexOf(b))[0];
 };
 
-/** Where on the screen each team's badge goes. Teams at the same place stand side by side. */
-export function badges(cam: Camera, d: Pick<Drawing, 'view' | 'motion'>, now: number): Array<{ t: TeamView; x: number; y: number }> {
-  const placed: Array<{ t: TeamView; x: number; y: number }> = [];
-  const order = [...d.view.teams].sort((a, b) => a.id - b.id);
-  for (const t of order) {
-    const at = d.motion.at(t.id, now) ?? t;
-    let x = screenX(cam, at.x);
-    const y = screenY(cam, at.y) - (t.inside >= 0 ? (cam.zoom < 0.3 ? 20 : 38) : 0);
-    if (x < -60 || y < -60 || x > cam.width + 60 || y > cam.height + 60) continue;
-    for (let i = 0; i < 8 && placed.some((p) => Math.abs(p.x - x) < 30 && Math.abs(p.y - y) < 30); i++) x += 32;
-    placed.push({ t, x, y });
-  }
-  return placed;
+/** Middle of a site's marker on the screen: over the roof, and higher when somebody stands there. */
+export function markerAt(cam: Camera, d: Pick<Drawing, 'hills' | 'placed'>, city: City, site: number): [x: number, y: number] {
+  const { x, y } = city.sites[site];
+  if (cam.zoom < FIGURES_FROM) return [screenX(cam, x), screenY(cam, y, d.hills.at(x, y))];
+  const taken = d.placed.some((p) => p.t.inside === site);
+  return [screenX(cam, x), screenY(cam, y, d.hills.roofs[site]) - (taken ? headroom(cam) * 1.2 + 20 : 14)];
 }
 
 /** Whether a site is drawn as a full marker or only a dot at this zoom. */
@@ -100,12 +101,12 @@ export const prominent = (cam: Camera, d: Pick<Drawing, 'view' | 'targets' | 'si
 export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Camera, d: Drawing, now: number): void {
   const { view } = d;
   const X = (x: number) => screenX(cam, x);
-  const Y = (y: number) => screenY(cam, y);
+  const Y = (x: number, y: number) => screenY(cam, y, d.hills.at(x, y));
   ctx.clearRect(0, 0, cam.width, cam.height);
   const inView = (x: number, y: number, by = 40) => x > -by && y > -by && x < cam.width + by && y < cam.height + by;
   const trace = (points: number[]) => {
     ctx.beginPath();
-    for (let i = 0; i < points.length; i += 2) ctx.lineTo(X(points[i]), Y(points[i + 1]));
+    for (let i = 0; i < points.length; i += 2) ctx.lineTo(X(points[i]), Y(points[i], points[i + 1]));
   };
 
   // ---- links and routes
@@ -144,14 +145,14 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
     ctx.setLineDash([]);
     const end = d.lines.orders.slice(-2);
     ctx.beginPath();
-    ctx.arc(X(end[0]), Y(end[1]), 5, 0, Math.PI * 2);
+    ctx.arc(X(end[0]), Y(end[0], end[1]), 5, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';
     ctx.fill();
   }
   if (d.start >= 0) {
     const at = city.nodes[d.start];
     ctx.beginPath();
-    ctx.arc(X(at.x), Y(at.y), 9, 0, Math.PI * 2);
+    ctx.arc(X(at.x), Y(at.x, at.y), 9, 0, Math.PI * 2);
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 3;
     ctx.stroke();
@@ -159,7 +160,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
 
   // ---- bridges
   city.bridgeAt.forEach((at, i) => {
-    const [x, y] = [X(at.x), Y(at.y)];
+    const [x, y] = [X(at.x), Y(at.x, at.y)];
     if (!inView(x, y)) return;
     const strength = view.bridges[i];
     if (strength < 1) {
@@ -170,15 +171,16 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
   });
   if (cam.zoom < 0.9) {
     for (const [name, x, y] of city.file.labels as Array<[string, number, number]>) {
-      if (cam.zoom > 0.16 && inView(X(x), Y(y))) label(ctx, name, X(x), Y(y) - 30, 11, '#8f8ba8');
+      if (cam.zoom > 0.16 && inView(X(x), Y(x, y))) label(ctx, name, X(x), Y(x, y) - 30, 11, '#8f8ba8');
     }
   }
 
   // ---- sites
+  const near = cam.zoom >= FIGURES_FROM;
   const alarmed = new Map(view.alarms.map((a) => [a.site, a.player]));
   const slots = view.sites.map((s, i) => ({ s, i, def: city.sites[i] })).sort((a, b) => a.def.y - b.def.y);
   for (const { s, i, def } of slots) {
-    const [x, y] = [X(def.x), Y(def.y)];
+    const [x, y] = markerAt(cam, d, city, i);
     if (!inView(x, y)) continue;
     const mine = s.owner === view.me;
     const color = colorOf(s.owner);
@@ -203,6 +205,15 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
       continue;
     }
     const r = s.facility ? 17 : 15;
+    if (near && !d.placed.some((p) => p.t.inside === i)) {
+      // A pole down to the roof says which building it is.
+      ctx.beginPath();
+      ctx.moveTo(x, y + r);
+      ctx.lineTo(x, screenY(cam, def.y, d.hills.roofs[i]));
+      ctx.strokeStyle = s.owner === NEUTRAL ? '#6d6a84' : color;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
     outline(ctx, shapeOf(s.owner), x, y, r);
     ctx.fillStyle = s.owner === NEUTRAL ? '#1d1f2b' : color;
     ctx.fill();
@@ -228,89 +239,107 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
   // ---- jobs of our crews
   for (const j of view.jobs) {
     const at = city.nodes[j.node];
-    const [x, y] = [X(at.x), Y(at.y)];
+    const [x, y] = [X(at.x), Y(at.x, at.y)];
     if (!inView(x, y)) continue;
     ring(ctx, x + 14, y - 14, 10, 1 - j.left / j.total, '#ffffff');
     icon(ctx, 'crew', x + 14, y - 14, 13, '#ffffff');
   }
 
-  // ---- vans and crews
-  const small = cam.zoom < 0.3;
+  // ---- vans and crews: figures from near, dots from far
+  const ground = (x: number, y: number, r: number, color: string, width: number, dash: number[] = []) => {
+    ctx.beginPath();
+    ctx.ellipse(x, y, r, r * FLAT, 0, 0, Math.PI * 2);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = width;
+    ctx.setLineDash(dash);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  };
   for (const w of view.workers) {
     const at = d.motion.at(w.id, now) ?? w;
-    const [x, y] = [X(at.x), Y(at.y)];
+    const [x, y] = [X(at.x), Y(at.x, at.y)];
     if (!inView(x, y, 8)) continue;
-    const r = small ? 2.5 : 5;
-    outline(ctx, shapeOf(w.owner), x, y, r + 1.2);
+    if (w.id === d.worker) ground(x, y, 20, '#ffffff', 3);
+    if (near) continue;
+    outline(ctx, shapeOf(w.owner), x, y, 3.7);
     ctx.fillStyle = '#0a0b11';
     ctx.fill();
-    outline(ctx, shapeOf(w.owner), x, y, r);
+    outline(ctx, shapeOf(w.owner), x, y, 2.5);
     ctx.fillStyle = colorOf(w.owner);
     ctx.fill();
-    if (small) continue;
-    ctx.fillStyle = '#0a0b11';
-    if (w.kind === 'crew') {
-      ctx.fillRect(x - 2.500, y - 0.800, 5, 1.600);
-      ctx.fillRect(x - 0.800, y - 2.500, 1.600, 5);
-    } else if (w.load === 0) {
-      ctx.beginPath();
-      ctx.arc(x, y, 2.200, 0, Math.PI * 2);
-      ctx.fill();
-    }
   }
 
   // ---- teams
-  const at = badges(cam, d, now);
-  for (const { t, x, y } of at) {
-    if (!t.fighting) continue;
-    // Shots go to the nearest rival badge.
-    let foe: (typeof at)[number] | null = null;
-    for (const o of at) {
-      if (o.t.owner === t.owner || !o.t.fighting) continue;
-      if (!foe || (o.x - x) ** 2 + (o.y - y) ** 2 < (foe.x - x) ** 2 + (foe.y - y) ** 2) foe = o;
+  const height = near ? headroom(cam) * 0.55 : 0;
+  for (const p of d.placed) {
+    if (!p.t.fighting) continue;
+    // Shots go to the nearest rival.
+    let foe: Placed | null = null;
+    for (const o of d.placed) {
+      if (o.t.owner === p.t.owner || !o.t.fighting) continue;
+      if (!foe || (o.sx - p.sx) ** 2 + (o.sy - p.sy) ** 2 < (foe.sx - p.sx) ** 2 + (foe.sy - p.sy) ** 2) foe = o;
     }
     if (!foe) continue;
-    const k = (now / 260 + t.id * 0.37) % 1;
-    ctx.beginPath();
-    ctx.moveTo(x + (foe.x - x) * k, y + (foe.y - y) * k);
-    ctx.lineTo(x + (foe.x - x) * Math.min(1, k + 0.18), y + (foe.y - y) * Math.min(1, k + 0.18));
-    ctx.strokeStyle = colorOf(t.owner);
-    ctx.lineWidth = 2.5;
-    ctx.stroke();
-  }
-  for (const { t, x, y } of at) {
-    const r = small ? 12 : 15;
-    const mine = t.owner === view.me;
-    if (t.id === d.team) {
+    for (const shift of near ? [0, 0.45] : [0]) {
+      const k = (now / 260 + p.t.id * 0.37 + shift) % 1;
+      const [dx, dy] = [foe.sx - p.sx, foe.sy - p.sy];
       ctx.beginPath();
-      ctx.arc(x, y, r + 7, 0, Math.PI * 2);
-      ctx.strokeStyle = '#ffffff';
-      ctx.lineWidth = 3;
+      ctx.moveTo(p.sx + dx * k, p.sy - height + dy * k);
+      ctx.lineTo(p.sx + dx * Math.min(1, k + 0.18), p.sy - height + dy * Math.min(1, k + 0.18));
+      ctx.strokeStyle = colorOf(p.t.owner);
+      ctx.lineWidth = 2.5;
       ctx.stroke();
     }
+  }
+  for (const { t, sx: x, sy: y } of d.placed) {
+    const color = colorOf(t.owner);
+    const chosen = t.id === d.team;
+    const health = t.health.reduce((a, b) => a + b, 0) / t.health.length / 100;
+    if (chosen) {
+      // How far its leader inspires.
+      const lead = t.kinds.includes('head') ? BALANCE.lead.head.range : t.kinds.includes('lieutenant') ? BALANCE.lead.lieutenant.range : 0;
+      if (lead > 0) ground(x, y, lead * cam.zoom, 'rgba(255,209,102,.8)', 2, [6, 6]);
+      ground(x, y, near ? 24 : 19, '#ffffff', 3);
+    }
+    if (near && t.ride !== 3) {
+      tag(ctx, x, y + 13, t.kinds.length, health, color, shapeOf(t.owner), t.led, chosen);
+      if (t.ride === 1) icon(ctx, 'van', x + 24, y - 6, 15, '#ffffff');
+      if (t.ride === 2) icon(ctx, faceOf(t), x, y - headroom(cam) - 8, 16, '#ffffff');
+      if (t.cargo > 0) icon(ctx, t.cargo === 1 ? 'person' : 'object', x, y - headroom(cam) * 1.25 - 8 - 2 * Math.abs(Math.sin(now / 350)), 18, '#ffffff');
+      continue;
+    }
+    const r = 12;
     outline(ctx, shapeOf(t.owner), x, y, r);
     ctx.fillStyle = '#0e0f17';
     ctx.fill();
     ctx.lineWidth = 3;
-    ctx.strokeStyle = colorOf(t.owner);
+    ctx.strokeStyle = color;
     ctx.stroke();
-    icon(ctx, faceOf(t), x, y, small ? 14 : 18, colorOf(t.owner));
-    const health = t.health.reduce((a, b) => a + b, 0) / t.health.length / 100;
+    icon(ctx, t.ride === 3 ? 'station' : faceOf(t), x, y, 14, color);
     if (health < 0.98) bar(ctx, x, y + r + 4, 26, health, health > 0.5 ? '#8fe388' : '#ff6b6b');
-    if (t.kinds.length > 1) chip(ctx, x + r - 1, y - r + 1, String(t.kinds.length), colorOf(t.owner));
+    if (t.kinds.length > 1) chip(ctx, x + r - 1, y - r + 1, String(t.kinds.length), color);
     if (t.cargo > 0) {
       chip(ctx, x - r + 1, y - r + 1, '', '#ffffff');
       icon(ctx, t.cargo === 1 ? 'person' : 'object', x - r + 1, y - r + 1, 11, '#14101a');
-    } else if (mine && !t.linked) {
-      chip(ctx, x - r + 1, y - r + 1, '', '#ffd166');
-      icon(ctx, 'offline', x - r + 1, y - r + 1, 11, '#14101a');
     }
   }
 
   // A person or object lying in the street.
   if (view.mission.dropped >= 0) {
     const n = city.nodes[view.mission.dropped];
-    icon(ctx, view.mission.kind === 'heist' ? 'object' : 'person', X(n.x), Y(n.y) - 6 - 3 * Math.abs(Math.sin(now / 300)), 26, '#ffffff');
+    icon(ctx, view.mission.kind === 'heist' ? 'object' : 'person', X(n.x), Y(n.x, n.y) - 6 - 3 * Math.abs(Math.sin(now / 300)), 26, '#ffffff');
+  }
+
+  if (d.point) {
+    const [x, y] = [X(d.point.x), Y(d.point.x, d.point.y) - 44 - 9 * Math.abs(Math.sin(now / 260))];
+    ctx.beginPath();
+    for (const [dx, dy] of [[-7, -30], [7, -30], [7, -12], [16, -12], [0, 8], [-16, -12], [-7, -12]]) ctx.lineTo(x + dx, y + dy);
+    ctx.closePath();
+    ctx.fillStyle = '#ffd166';
+    ctx.strokeStyle = '#0a0b11';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    ctx.fill();
   }
 
   for (const m of d.marks) {
@@ -318,7 +347,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
     if (k < 0 || k > 1) continue;
     ctx.globalAlpha = 1 - k;
     ctx.beginPath();
-    ctx.arc(X(m.x), Y(m.y), 8 + ((k * 3) % 1) * 30, 0, Math.PI * 2);
+    ctx.arc(X(m.x), Y(m.x, m.y), 8 + ((k * 3) % 1) * 30, 0, Math.PI * 2);
     ctx.strokeStyle = m.color;
     ctx.lineWidth = 3;
     ctx.stroke();
@@ -328,11 +357,11 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
 
 function drawLink(
   ctx: CanvasRenderingContext2D, trace: (points: number[]) => void, kind: LinkKind, points: number[], color: string, zoom: number,
-  X: (x: number) => number, Y: (y: number) => number,
+  X: (x: number) => number, Y: (x: number, y: number) => number,
 ): void {
   const width = Math.max(2.5, Math.min(9, zoom * 9));
   if (kind === 'block') {
-    icon(ctx, 'block', (X(points[0]) + X(points[points.length - 2])) / 2, (Y(points[1]) + Y(points[points.length - 1])) / 2, 24, color);
+    icon(ctx, 'block', (X(points[0]) + X(points[points.length - 2])) / 2, (Y(points[0], points[1]) + Y(points[points.length - 2], points[points.length - 1])) / 2, 24, color);
     return;
   }
   trace(points);
@@ -365,6 +394,44 @@ function ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, pa
   ctx.strokeStyle = color;
   ctx.lineWidth = 4;
   ctx.stroke();
+}
+
+/** At a team's feet: whose it is, how many they are, how they are, and whether a leader is with them. */
+function tag(ctx: CanvasRenderingContext2D, x: number, y: number, count: number, health: number, color: string, shape: Shape, led: number, chosen: boolean): void {
+  const wide = 34;
+  ctx.beginPath();
+  ctx.roundRect(x - wide / 2, y - 8, wide, 18, 5);
+  ctx.fillStyle = 'rgba(10,11,17,.86)';
+  ctx.fill();
+  if (chosen) {
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+  }
+  outline(ctx, shape, x - 9, y - 1, 4.5);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.font = '700 11px "Public Sans", system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(String(count), x + 1, y - 0.5);
+  if (led > 0) star(ctx, x + 11, y - 1, 4.8, led === 2 ? '#ffd166' : '#d9d6e8');
+  ctx.fillStyle = '#33364a';
+  ctx.fillRect(x - wide / 2 + 3, y + 5.5, wide - 6, 3);
+  ctx.fillStyle = health > 0.5 ? '#8fe388' : '#ff6b6b';
+  ctx.fillRect(x - wide / 2 + 3, y + 5.5, (wide - 6) * health, 3);
+}
+
+function star(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void {
+  ctx.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = (i / 10) * Math.PI * 2 - Math.PI / 2;
+    const out = i % 2 === 0 ? r : r * 0.45;
+    ctx.lineTo(x + Math.cos(a) * out, y + Math.sin(a) * out);
+  }
+  ctx.closePath();
+  ctx.fillStyle = color;
+  ctx.fill();
 }
 
 function bar(ctx: CanvasRenderingContext2D, x: number, y: number, width: number, part: number, color: string): void {

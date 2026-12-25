@@ -1,7 +1,7 @@
 // Shooting. Teams fight whatever hostile thing is in range and in sight; only so many of a team can
 // fire along a street at once, so numbers help most when they come from two sides.
 import { clearLine, distance } from './city.ts';
-import { calmFor, onFoot, random, tell, tellAll, undercover, type Sim } from './sim.ts';
+import { calmFor, onFoot, random, tell, tellAll, undercover, underground, type Sim } from './sim.ts';
 import { NEUTRAL, type Team, type UnitKind, type Worker } from './types.ts';
 
 /** Combat runs twice a second. */
@@ -15,7 +15,7 @@ export const soldiers = (sim: Sim, t: Team): boolean => t.members.some((m) => fi
 
 /** Whether `a` may shoot at `b` right now. */
 export function canHit(sim: Sim, a: Team, b: Team): boolean {
-  if (a.owner === b.owner) return false;
+  if (a.owner === b.owner || underground(sim, a) || underground(sim, b)) return false;
   const together = a.inside >= 0 && a.inside === b.inside;
   if (a.owner === NEUTRAL || b.owner === NEUTRAL) {
     // Guards mind their own building: a fight starts when somebody comes for it.
@@ -40,7 +40,8 @@ export function stepCombat(sim: Sim): void {
   const hurt = (who: { hp: number }, by: number) => wounds.set(who, (wounds.get(who) ?? 0) + by);
 
   for (const a of world.teams) {
-    if (!armed(sim, a)) continue;
+    // Nobody shoots out of a van.
+    if (!armed(sim, a) || a.aboard) continue;
     let target: Team | null = null;
     let least = Infinity;
     for (const b of world.teams) {
@@ -76,10 +77,17 @@ export function stepCombat(sim: Sim): void {
     const shooters = a.members.filter((m) => bal.units[m.kind].dps > 0)
       .sort((m, n) => bal.units[n.kind].dps - bal.units[m.kind].dps)
       .slice(0, bal.combat.frontage);
+    const spirit = a.led === 2 ? bal.lead.head.fight : a.led === 1 ? bal.lead.lieutenant.fight : 1;
+    const van = target?.aboard ? world.workers.find((w) => w.id === target.van) : undefined;
     for (const m of shooters) {
-      const power = bal.units[m.kind].dps * COMBAT_STEP;
+      const power = bal.units[m.kind].dps * COMBAT_STEP * spirit;
       if (prey) hurt(prey, power * versus(sim, m.kind, prey.kind));
       if (!target) continue;
+      // The van has to go first.
+      if (van) {
+        hurt(van, power * versus(sim, m.kind, 'van'));
+        continue;
+      }
       // Everybody goes for what they are good against, and otherwise for whoever is in front.
       let pick = target.members[Math.floor(random(world) * target.members.length)];
       for (const n of target.members) if (versus(sim, m.kind, n.kind) > versus(sim, m.kind, pick.kind)) pick = n;
@@ -156,7 +164,6 @@ export function eliminate(sim: Sim, player: number, by: number): void {
   world.workers = world.workers.filter((w) => w.owner !== player);
   world.routes = world.routes.filter((r) => r.owner !== player);
   world.jobs = world.jobs.filter((j) => j.owner !== player);
-  world.pending = world.pending.filter((p) => p.player !== player);
   for (const s of world.sites) {
     if (s.tap === player) s.tap = NEUTRAL;
     if (s.owner !== player) continue;

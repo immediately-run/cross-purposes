@@ -5,8 +5,12 @@ import type { City } from '../sim/city.ts';
 const ELEVATION = (50 * Math.PI) / 180;
 /** Depth on the ground looks this much shorter. */
 export const FLAT = Math.sin(ELEVATION);
-/** Pixels up per metre of height, with buildings drawn lower than they are so that streets stay visible. */
-export const RISE = Math.cos(ELEVATION) * 0.45;
+/** Everything is drawn a little lower than it is, so that streets stay visible behind houses. */
+export const SQUASH = 0.8;
+/** Pixels up per metre of height. */
+export const RISE = Math.cos(ELEVATION) * SQUASH;
+/** How much nearer a metre further south, and a metre further up, is to the eye. */
+export const NEARER: [south: number, up: number] = [Math.cos(ELEVATION), Math.sin(ELEVATION) * SQUASH];
 
 export interface Camera {
   /** The point of the city in the middle of the free part of the screen. */
@@ -22,7 +26,7 @@ export interface Camera {
   right: number;
 }
 
-export const ZOOM = { city: 0.13, district: 0.5, street: 1.6, max: 2.4 };
+export const ZOOM = { city: 0.13, district: 0.85, street: 1.6, max: 3.2 };
 
 export const createCamera = (city: City): Camera => ({
   x: city.width / 2, y: city.height / 2, zoom: ZOOM.district, width: 1, height: 1, top: 0, bottom: 0, right: 0,

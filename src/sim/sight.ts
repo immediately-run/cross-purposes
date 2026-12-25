@@ -1,7 +1,7 @@
-// Who sees what, and whom a leader's orders reach.
+// Who sees what, and whom a leader inspires.
 import { clearLine, distance, type City } from './city.ts';
-import { alive, undercover, type Sim } from './sim.ts';
-import { NEUTRAL, type Team } from './types.ts';
+import { undercover, underground, type Sim } from './sim.ts';
+import { NEUTRAL } from './types.ts';
 
 /** Which sites each site looks out on. Houses do not move, so it is worked out once. */
 const outlooks = new WeakMap<City, { range: number; from: Array<number[] | undefined> }>();
@@ -27,37 +27,45 @@ export function stepSight(sim: Sim): void {
     mine.sites.fill(0);
     // Whoever is out watches the rest of the match.
     const all = player.out >= 0 || world.over;
-    // Triples of x, y and range; first those that move, then the buildings.
+    // x, y, range, and the range within which walls do not matter; first those that move, then the buildings.
     const eyes: number[] = [];
-    for (const t of world.teams) if (t.owner === p && t.linked) eyes.push(t.x, t.y, far);
-    for (const w of world.workers) if (w.owner === p) eyes.push(w.x, w.y, near);
+    for (const t of world.teams) if (t.owner === p && !underground(sim, t)) eyes.push(t.x, t.y, far, near);
+    for (const w of world.workers) if (w.owner === p) eyes.push(w.x, w.y, near, near);
     const moving = eyes.length;
+    const ears: number[] = [];
     world.sites.forEach((s, i) => {
       if (s.owner !== p) return;
       const at = city.nodes[city.sites[i].node];
-      eyes.push(at.x, at.y, siteRange);
+      eyes.push(at.x, at.y, siteRange, near);
+      if (city.sites[i].kind === 'comms') ears.push(at.x, at.y);
       for (const o of outlook(city, i, near, siteRange)) mine.sites[o] = 1;
     });
     const sees = (x: number, y: number, hidden: boolean, count = eyes.length): boolean => {
       if (all) return true;
-      for (let i = 0; i < count; i += 3) {
+      for (let i = 0; i < count; i += 4) {
         const range = eyes[i + 2];
         const dx = eyes[i] - x;
         if (dx > range || dx < -range) continue;
         const d = distance(eyes[i], eyes[i + 1], x, y);
-        if (d <= near) return true;
+        if (d <= eyes[i + 3]) return true;
         if (!hidden && d <= range && clearLine(city, eyes[i], eyes[i + 1], x, y)) return true;
       }
       return false;
     };
+    // Telecom sites hear whatever moves around them, walls or not.
+    const hears = (x: number, y: number): boolean => {
+      for (let i = 0; i < ears.length; i += 2) if (distance(ears[i], ears[i + 1], x, y) <= bal.sight.comms) return true;
+      return false;
+    };
     for (const t of world.teams) {
       if (t.owner === p) mine.teams.add(t.id);
+      else if (underground(sim, t) && !all) continue;
       else if (t.inside >= 0 && undercover(world, t) && !all) {
         // An agent indoors is found out only by somebody in the same building.
         if (world.teams.some((o) => o.owner === p && o.inside === t.inside)) mine.teams.add(t.id);
-      } else if (sees(t.x, t.y, undercover(world, t) || t.inside >= 0)) mine.teams.add(t.id);
+      } else if (sees(t.x, t.y, undercover(world, t) || t.inside >= 0) || (t.inside < 0 && !undercover(world, t) && hears(t.x, t.y))) mine.teams.add(t.id);
     }
-    for (const w of world.workers) if (w.owner === p || sees(w.x, w.y, false)) mine.workers.add(w.id);
+    for (const w of world.workers) if (w.owner === p || sees(w.x, w.y, false) || hears(w.x, w.y)) mine.workers.add(w.id);
     world.sites.forEach((s, i) => {
       const at = city.nodes[city.sites[i].node];
       const old = player.seen[i];
@@ -77,35 +85,16 @@ export function stepSight(sim: Sim): void {
   });
 }
 
-/** Leaders and telecom sites pass orders on, as long as their ranges touch back to the Head. */
-export function stepCommand(sim: Sim): void {
-  const { world, city, bal } = sim;
-  const reach = bal.command;
-  world.players.forEach((_, p) => {
-    if (!alive(world, p)) return;
-    interface Post { x: number; y: number; range: number }
-    const posts: Post[] = [];
-    const linked: Post[] = [];
-    const mine: Team[] = [];
-    for (const t of world.teams) {
-      if (t.owner !== p) continue;
-      mine.push(t);
-      for (const m of t.members) {
-        if (m.kind === 'head') linked.push({ x: t.x, y: t.y, range: reach.rangeHead });
-        if (m.kind === 'lieutenant') posts.push({ x: t.x, y: t.y, range: reach.rangeLieutenant });
-      }
-    }
-    world.sites.forEach((s, i) => {
-      if (s.owner !== p) return;
-      const range = s.facility === 'hq' ? reach.rangeHq : city.sites[i].kind === 'comms' ? reach.rangeComms : 0;
-      if (range) posts.push({ ...city.nodes[city.sites[i].node], range });
-    });
-    for (let i = 0; i < linked.length; i++) {
-      for (let k = posts.length - 1; k >= 0; k--) {
-        if (distance(posts[k].x, posts[k].y, linked[i].x, linked[i].y) <= posts[k].range + linked[i].range) linked.push(...posts.splice(k, 1));
-      }
-    }
-    for (const t of mine) t.linked = linked.some((c) => distance(c.x, c.y, t.x, t.y) <= c.range);
+/** Teams with a leader nearby fight harder and work faster. */
+export function stepLead(sim: Sim): void {
+  const { world, bal } = sim;
+  const leaders = world.teams.flatMap((t) => {
+    if (t.owner === NEUTRAL || underground(sim, t)) return [];
+    const by = t.members.some((m) => m.kind === 'head') ? 2 : t.members.some((m) => m.kind === 'lieutenant') ? 1 : 0;
+    return by === 0 ? [] : [{ t, by, range: by === 2 ? bal.lead.head.range : bal.lead.lieutenant.range }];
   });
-  for (const t of world.teams) if (t.owner === NEUTRAL) t.linked = false;
+  for (const t of world.teams) {
+    t.led = 0;
+    for (const l of leaders) if (l.t.owner === t.owner && l.by > t.led && distance(l.t.x, l.t.y, t.x, t.y) <= l.range) t.led = l.by as 1 | 2;
+  }
 }

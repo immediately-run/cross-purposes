@@ -2,6 +2,7 @@
 // a few a minute. The styles differ in what they care about, not in what they are allowed.
 import { BALANCE, TEAM_LIMIT, TEAM_SIZE, type Balance } from '../data/balance.ts';
 import { distance, type City, type SiteDef } from '../sim/city.ts';
+import { onFoot } from '../sim/sim.ts';
 import { NEUTRAL, type Command, type Facility, type Goods, type Resource, type TeamUnit, type UnitKind } from '../sim/types.ts';
 import type { OwnTeam, TeamView, View } from '../sim/view.ts';
 
@@ -38,7 +39,7 @@ const TASTES: Record<Style, Taste> = {
 export interface Ban {
   units?: UnitKind[];
   links?: boolean;
-  metro?: boolean;
+  vans?: boolean;
   /** Ignores rivals it sees and alarms it hears. */
   blind?: boolean;
 }
@@ -160,6 +161,7 @@ class Mind {
     if (!this.bot.caretaker && !this.bot.ban.blind) this.contest();
     this.defend();
     this.safeHead();
+    this.rides();
     return this.options;
   }
 
@@ -170,8 +172,30 @@ class Mind {
     const into = c.t === 'merge' ? this.mine.find((o) => o.id === c.into) : null;
     const node = c.t === 'go' ? (c.site >= 0 ? this.city.sites[c.site].node : c.node) : c.t === 'cut' ? this.city.bridgeNodes[c.bridge - 1]?.[0] : -1;
     const to = into ?? this.city.nodes[node];
+    return to ? this.walk(t, to) + 25 : 40;
+  }
+
+  /** Seconds from where a team is to somewhere else, by street or by metro. */
+  private walk(t: TeamView, to: { x: number; y: number }): number {
     const speed = Math.min(...t.kinds.map((k) => this.bal.units[k].speed));
-    return to ? (distance(t.x, t.y, to.x, to.y) * 1.45) / speed + 25 : 40;
+    const streets = (distance(t.x, t.y, to.x, to.y) * 1.45) / speed;
+    if (t.cargo > 0 || !t.kinds.every((k) => onFoot(k))) return streets;
+    const open = this.city.sites.filter((s) => s.kind === 'station' && (this.v.sites[s.id].owner === NEUTRAL || this.v.sites[s.id].owner === this.v.me));
+    const gap = (p: { x: number; y: number }) => Math.min(...open.map((s) => distance(s.x, s.y, p.x, p.y)));
+    return Math.min(streets, ((gap(t) + gap(to)) * 1.45) / speed + this.bal.metroSeconds);
+  }
+
+  /** A van for whoever has a long walk ahead. */
+  private rides(): void {
+    const { v } = this;
+    if (v.vans[0] < 3 || this.bot.ban.vans) return;
+    const taken = v.staff.filter((w) => w.lift >= 0).length;
+    for (const t of this.mine) {
+      const o = t.own.orders[0];
+      if (o?.t !== 'go' || t.ride > 0 || t.fighting || !t.kinds.every((k) => onFoot(k)) || (taken > 0 && t.cargo === 0)) continue;
+      const seconds = this.walk(t, this.city.nodes[o.node]);
+      if (t.cargo > 0 ? seconds > 20 : seconds > 80 && v.vans[0] > 3) this.want(t.cargo > 0 ? 7 : seconds / 60, { t: 'lift', team: t.id });
+    }
   }
 
   /** Strength already at or on its way to a site. */

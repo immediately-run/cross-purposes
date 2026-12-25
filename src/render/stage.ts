@@ -3,10 +3,12 @@
 import { listen } from '../input/gestures.ts';
 import { nearestNode, type City } from '../sim/city.ts';
 import type { View } from '../sim/view.ts';
-import { createCamera, FLAT, groundX, groundY, keepInside, screenX, screenY, ZOOM, zoomAt, type Camera } from './camera.ts';
+import { createCamera, FLAT, groundY, keepInside, RISE, screenX, screenY, ZOOM, zoomAt, type Camera } from './camera.ts';
+import { groundUnder, type Hills } from './hills.ts';
 import { Motion } from './motion.ts';
-import { badges, drawOverlay, prominent, type Drawing, type Mark } from './overlay.ts';
+import { drawOverlay, markerAt, prominent, type Drawing, type Mark } from './overlay.ts';
 import { createScene, type Scene } from './scene.ts';
+import { crowdOf, FIGURES_FROM, headroom, placeTeams, type Placed } from './units.ts';
 
 /** What is under a finger. Several things can be; the panels decide what was meant. */
 export interface Hit {
@@ -14,16 +16,18 @@ export interface Hit {
   y: number;
   node: number;
   teams: number[];
+  /** Vans and crews of ours. */
+  workers: number[];
   site: number;
   bridge: number;
   /** Edge of a built link, or -1. */
   link: number;
 }
 
-export type Highlights = Omit<Drawing, 'view' | 'motion' | 'marks'>;
+export type Highlights = Omit<Drawing, 'view' | 'motion' | 'marks' | 'hills' | 'placed'>;
 
 export const NOTHING: Highlights = {
-  team: -1, site: -1, targets: [], choices: null, start: -1, plan: null, lines: { orders: [], routes: [], links: [] },
+  team: -1, worker: -1, site: -1, targets: [], choices: null, start: -1, plan: null, point: null, lines: { orders: [], routes: [], links: [] },
 };
 
 const REACH = 26;
@@ -43,22 +47,26 @@ export class Stage {
   private readonly scene: Scene | null;
   private readonly over: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
-  private readonly motion = new Motion();
+  private readonly motion: Motion;
+  private readonly hills: Hills;
   private readonly stops: Array<() => void> = [];
   private view: View | null = null;
   private marks: Mark[] = [];
+  private placed: Placed[] = [];
   private fling = { x: 0, y: 0 };
   private glide: { x: number; y: number; zoom: number } | null = null;
   private request = 0;
   private lastFrame = 0;
   private lastDrawn = 0;
 
-  constructor(ground: HTMLCanvasElement, over: HTMLCanvasElement, city: City) {
+  constructor(ground: HTMLCanvasElement, over: HTMLCanvasElement, city: City, hills: Hills) {
     this.city = city;
+    this.hills = hills;
+    this.motion = new Motion(city);
     this.over = over;
     this.ctx = over.getContext('2d')!;
     this.cam = createCamera(city);
-    this.scene = createScene(ground, city);
+    this.scene = createScene(ground, city, hills);
     const observer = new ResizeObserver(([entry]) => this.resize(entry.contentRect.width, entry.contentRect.height));
     observer.observe(over.parentElement!);
     this.stops.push(
@@ -130,6 +138,8 @@ export class Stage {
   /** Move the view there, smoothly unless told otherwise. */
   look(x: number, y: number, zoom = this.cam.zoom, now = false): void {
     this.fling = { x: 0, y: 0 };
+    // A place on a hill is drawn further up.
+    y -= (this.hills.at(x, y) * RISE) / FLAT;
     if (now) {
       Object.assign(this.cam, { x, y, zoom });
       keepInside(this.cam, this.city);
@@ -138,9 +148,10 @@ export class Stage {
   }
 
   /** Bring a place out from under a panel that covers the screen from `below` down. */
-  uncover(y: number, below: number): void {
-    const off = screenY(this.cam, y) - (this.cam.top + (below - this.cam.top) * 0.6);
-    if (screenY(this.cam, y) > below - 40) this.look(this.cam.x, this.cam.y + off / this.cam.zoom / FLAT);
+  uncover(site: number, below: number): void {
+    const [, y] = markerAt(this.cam, { hills: this.hills, placed: this.placed }, this.city, site);
+    const off = y - (this.cam.top + (below - this.cam.top) * 0.6);
+    if (y > below - 60) this.glide = { x: this.cam.x, y: this.cam.y + off / this.cam.zoom / FLAT, zoom: this.cam.zoom };
   }
 
   /** Between the whole city and the streets around the middle of the screen. */
@@ -148,34 +159,48 @@ export class Stage {
     this.glide = { x: this.cam.x, y: this.cam.y, zoom: this.cam.zoom < 0.3 ? ZOOM.district : ZOOM.city };
   }
 
-  /** Where a team is drawn right now. */
-  whereIs(team: number): { x: number; y: number } | null {
-    return this.motion.at(team, performance.now());
+  /** Where a team, van or crew is right now. */
+  whereIs(id: number): { x: number; y: number } | null {
+    return this.motion.at(id, performance.now());
   }
 
   private pick(sx: number, sy: number): Hit {
-    const { cam, city, view } = this;
-    const [x, y] = [groundX(cam, sx), groundY(cam, sy)];
-    const hit: Hit = { x, y, node: nearestNode(city, x, y), teams: [], site: -1, bridge: 0, link: -1 };
+    const { cam, city, view, hills } = this;
+    const { x, y } = groundUnder(cam, hills, sx, sy);
+    const hit: Hit = { x, y, node: nearestNode(city, x, y), teams: [], workers: [], site: -1, bridge: 0, link: -1 };
     if (!view) return hit;
-    const d = { view, motion: this.motion, ...this.highlights };
-    const teams = badges(cam, d, performance.now())
-      .map((b) => ({ id: b.t.id, off: Math.hypot(b.x - sx, b.y - sy) }))
+    const d = { view, hills, placed: this.placed, ...this.highlights };
+    const now = performance.now();
+    const near = cam.zoom >= FIGURES_FROM;
+    const teams = this.placed
+      .map((p) => ({ id: p.t.id, off: Math.hypot(p.sx - sx, p.sy - (near && p.t.ride !== 3 ? 3 : 0) - sy) }))
       .filter((b) => b.off < REACH)
       .sort((a, b) => a.off - b.off);
     let least = REACH;
-    city.sites.forEach((s, i) => {
-      const off = Math.hypot(screenX(cam, s.x) - sx, screenY(cam, s.y) - sy) + (prominent(cam, d, i) ? 0 : 8);
+    city.sites.forEach((_, i) => {
+      const [mx, my] = markerAt(cam, d, city, i);
+      const off = Math.hypot(mx - sx, my - sy) + (prominent(cam, d, i) ? 0 : 8);
       if (off < least) {
         least = off;
         hit.site = i;
       }
     });
-    // Teams stand right over the building they are in: the nearer of the two is meant.
+    // Teams stand right by the building they are in: the nearer of the two is meant.
     hit.teams = teams.filter((b) => b.off <= least).map((b) => b.id);
+    if (near) {
+      const lift = headroom(cam) * 0.4;
+      hit.workers = view.workers.filter((w) => w.owner === view.me)
+        .map((w) => {
+          const at = this.motion.at(w.id, now) ?? w;
+          return { id: w.id, off: Math.hypot(screenX(cam, at.x) - sx, screenY(cam, at.y, hills.at(at.x, at.y)) - lift - sy) };
+        })
+        .filter((w) => w.off < Math.min(REACH - 4, least)).sort((a, b) => a.off - b.off).map((w) => w.id);
+    }
+    const X = (at: { x: number }) => screenX(cam, at.x);
+    const Y = (at: { x: number; y: number }) => screenY(cam, at.y, hills.at(at.x, at.y));
     least = REACH;
     city.bridgeAt.forEach((b, i) => {
-      const off = Math.hypot(screenX(cam, b.x) - sx, screenY(cam, b.y) - sy);
+      const off = Math.hypot(X(b) - sx, Y(b) - sy);
       if (off < least) {
         least = off;
         hit.bridge = i + 1;
@@ -184,7 +209,7 @@ export class Stage {
     least = 18;
     for (const l of view.links) {
       const [a, b] = [city.nodes[l.a], city.nodes[l.b]];
-      const [ax, ay, bx, by] = [screenX(cam, a.x), screenY(cam, a.y), screenX(cam, b.x), screenY(cam, b.y)];
+      const [ax, ay, bx, by] = [X(a), Y(a), X(b), Y(b)];
       const t = Math.max(0, Math.min(1, ((sx - ax) * (bx - ax) + (sy - ay) * (by - ay)) / ((bx - ax) ** 2 + (by - ay) ** 2 || 1)));
       const off = Math.hypot(ax + (bx - ax) * t - sx, ay + (by - ay) * t - sy);
       if (off < least) {
@@ -220,8 +245,12 @@ export class Stage {
       keepInside(cam, city);
       this.onLook();
     }
-    this.scene?.draw(cam);
-    if (!this.view) return;
-    drawOverlay(this.ctx, city, cam, { view: this.view, motion: this.motion, marks: this.marks, ...this.highlights }, now);
+    if (!this.view) {
+      this.scene?.draw(cam, null);
+      return;
+    }
+    this.placed = placeTeams(cam, this.hills, this.view, this.motion, now);
+    this.scene?.draw(cam, cam.zoom >= FIGURES_FROM ? crowdOf(cam, this.hills, this.view, this.motion, this.placed, now) : null);
+    drawOverlay(this.ctx, city, cam, { view: this.view, motion: this.motion, hills: this.hills, placed: this.placed, marks: this.marks, ...this.highlights }, now);
   };
 }

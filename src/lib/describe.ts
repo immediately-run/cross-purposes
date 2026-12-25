@@ -13,12 +13,12 @@ export const SITE: Record<SiteKind, { name: string; about: string }> = {
   food: { name: 'Market', about: 'Vans collect food here.' },
   fuel: { name: 'Fuel station', about: 'Vans collect fuel here. Half price as a garage.' },
   metal: { name: 'Metalworks', about: 'Vans collect metal here. Half price as a workshop.' },
-  comms: { name: 'Telecom site', about: 'Extends the reach of your command network. Half price as a depot.' },
+  comms: { name: 'Telecom site', about: 'Shows you everybody who moves within 450 metres. Half price as a depot.' },
   police: { name: 'Police station', about: 'Guarded. Half price as barracks.' },
   museum: { name: 'Museum', about: 'Guarded.' },
   gov: { name: 'Government office', about: 'Guarded.' },
   hotel: { name: 'Hotel', about: 'Half price as a safe house.' },
-  station: { name: 'Station', about: 'Hold two stations on a metro line and your people can ride between them.' },
+  station: { name: 'Station', about: 'People ride from any station to any other in 15 seconds, unless a rival holds it.' },
 };
 
 export const FACILITY: Record<Facility, { name: string; about: string }> = {
@@ -35,11 +35,11 @@ export const UNIT: Record<UnitKind, { name: string; many: string; about: string 
   breachers: { name: 'Breachers', many: 'Breachers', about: 'Strong against vehicles and people indoors. Cut bridges and links.' },
   armour: { name: 'Armoured car', many: 'Armoured cars', about: 'Fast, strong against people. Cannot take buildings.' },
   agent: { name: 'Agent', many: 'Agents', about: 'Goes unseen. Gets past guards and skims rivals’ goods.' },
-  lieutenant: { name: 'Lieutenant', many: 'Lieutenants', about: 'Four more command points and a longer reach.' },
-  head: { name: 'Head', many: 'Heads', about: 'Lose the Head and you are out.' },
+  lieutenant: { name: 'Lieutenant', many: 'Lieutenants', about: 'Four more command points, and teams near them fight harder.' },
+  head: { name: 'Head', many: 'Heads', about: 'Teams near the Head fight a third harder, and things are made faster where it is. Lose it and you are out.' },
   truck: { name: 'Truck', many: 'Trucks', about: 'Carries three squads, or the object of a heist.' },
   crew: { name: 'Crew', many: 'Crews', about: 'Converts buildings, builds links, repairs bridges.' },
-  van: { name: 'Van', many: 'Vans', about: 'Collects goods along your routes.' },
+  van: { name: 'Van', many: 'Vans', about: 'Collects goods by itself, and carries teams.' },
 };
 
 export const LINK: Record<LinkKind, { name: string; about: string; start: string; end: string }> = {
@@ -172,6 +172,7 @@ export function nextStep(view: View, city: City): Step {
 export const REFUSAL: Record<Refusal, string> = {
   cost: 'Not enough goods', command: 'No command points left. A lieutenant brings four more', teams: 'All six teams are full',
   depots: 'No room for more vans. A depot brings four more', crew: 'Four crews is the most you can have', path: 'There is no way there',
+  vans: 'No van is free',
   place: 'That does not work there', length: 'That is too far', busy: 'Already being done',
 };
 
