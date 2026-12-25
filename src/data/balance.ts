@@ -116,7 +116,7 @@ export const BALANCE = {
 
   missions: {
     /** Scales the work of each mission until all take the same time; fitted by simulation. */
-    effort: { extraction: 1.8, heist: 1.31, data: 2.3, haul: 1.35, relocation: 0.8, lifeline: 1.12 } as Record<MissionKind, number>,
+    effort: { extraction: 2.05, heist: 1.37, data: 2.3, haul: 1.36, relocation: 0.74, lifeline: 1.2 } as Record<MissionKind, number>,
     /** Seconds in each hiding place, and at the object with the truck. */
     search: 45,
     load: 20,
@@ -135,7 +135,7 @@ export const BALANCE = {
   },
 
   /** Seconds. */
-  clock: { curfew: 22 * 60, end: 30 * 60 },
+  clock: { curfew: 22 * 60, end: 30 * 60, /** How much faster mission work goes from curfew on. */ rush: 2 },
 };
 
 export type Balance = typeof BALANCE;

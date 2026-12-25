@@ -36,7 +36,12 @@ export function setMuted(value: boolean): void {
 }
 
 export function playSound(name: SoundName): void {
-  if (muted || context?.state !== 'running') return;
+  if (muted || !context) return;
+  if (context.state !== 'running') {
+    // A phone call pauses audio; the next tap after it brings it back.
+    context.resume().catch(() => undefined);
+    return;
+  }
   for (const [frequency, start, length] of SOUNDS[name]) {
     const at = context.currentTime + start;
     const osc = context.createOscillator();

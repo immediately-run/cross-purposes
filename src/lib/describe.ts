@@ -227,7 +227,7 @@ export function describe(e: GameEvent, view: View, city: City): News | null {
     case 'out':
       return { text: e.player === view.me ? 'Your Head is gone' : `${who(e.player)} is out`, tone: e.player === view.me ? 'bad' : 'good', sound: 'lost', loud: true };
     case 'curfew':
-      return { text: 'Curfew. Guards have left and every goal is public', tone: 'plain', sound: 'alarm', loud: true };
+      return { text: 'Curfew. Guards leave, every goal is public, and mission work counts double', tone: 'plain', sound: 'alarm', loud: true };
     case 'ping':
       return { text: e.player === view.me ? 'Pointed out to everybody' : `${who(e.player)} points here`, tone: 'plain', sound: 'ping', at: e };
     case 'refused':

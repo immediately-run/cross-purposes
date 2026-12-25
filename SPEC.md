@@ -198,7 +198,7 @@ Missions are made from the map at the start, not written by hand:
 | 0–4 | Set up, take the buildings around home |
 | 4–14 | Spread out, prepare. Sites near each start run low, which pushes everyone outward |
 | 14–22 | Missions reach their last stage, alarms start |
-| 22 | **Curfew**: every player's current target area is public, and guards leave |
+| 22 | **Curfew**: every player's current target is public, guards leave, and work on missions counts double |
 | 30 | R-9 decides |
 
 ---

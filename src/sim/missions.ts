@@ -7,6 +7,9 @@ import { NEUTRAL, type Mission, type MissionKind, type Route, type Team, type Wo
 /** Missions are looked at twice a second. */
 const STEP = 0.5;
 
+/** From curfew on, all work on missions counts more, so that no match drags on. */
+const rush = ({ world, bal }: Sim): number => (world.tick >= bal.clock.curfew * RATE ? bal.clock.rush : 1);
+
 /** The site everybody is told about in the last stage. */
 export function hotSite(m: Mission): number {
   switch (m.kind) {
@@ -46,7 +49,7 @@ function work(sim: Sim, t: Team, needed: number): boolean {
     t.work = 0;
     return false;
   }
-  t.work += STEP;
+  t.work += STEP * rush(sim);
   if (t.work < needed) return false;
   t.work = 0;
   return true;
@@ -118,7 +121,7 @@ export function stepMissions(sim: Sim): void {
         }
         if (own(telecom) || m.done.length > 0) raise(sim, p, 1);
         if (own(telecom) && m.done.length >= 2) raise(sim, p, 2);
-        if (m.stage === 2) m.have = Math.max(0, m.have + (own(telecom) ? STEP : -STEP / 2));
+        if (m.stage === 2) m.have = Math.max(0, m.have + (own(telecom) ? STEP * rush(sim) : -STEP / 2));
         finished = m.stage === 2 && m.have >= seconds(bal, 'data', 'transmit');
         m.progress = m.stage === 2 ? 0.6 + 0.39 * (m.have / seconds(bal, 'data', 'transmit')) : 0.22 * m.done.length + (own(telecom) ? 0.12 : 0);
         break;
@@ -140,7 +143,7 @@ export function stepMissions(sim: Sim): void {
         }
         const there = m.stage === 2 && own(home) && !guarded(sim, home, p) &&
           mine.some((t) => t.inside === home && t.members.some((u) => u.kind === 'head'));
-        if (m.stage === 2) m.have = there ? m.have + STEP : 0;
+        if (m.stage === 2) m.have = there ? m.have + STEP * rush(sim) : 0;
         finished = m.stage === 2 && m.have >= seconds(bal, 'relocation', 'settle');
         m.progress = m.stage === 2 ? 0.7 + 0.29 * (m.have / seconds(bal, 'relocation', 'settle')) : (m.stage === 1 ? 0.12 : 0) + (0.55 * m.have) / m.need;
         break;
@@ -206,7 +209,7 @@ export function haulFor(m: Mission, from: number, to: number): boolean {
 export function deliver(sim: Sim, w: Worker, route: Route): void {
   const m = sim.world.players[w.owner].mission;
   if (!haulFor(m, route.from, route.to)) return;
-  m.have += m.kind === 'haul' ? w.load : 1;
+  m.have += (m.kind === 'haul' ? w.load : 1) * rush(sim);
 }
 
 export function finish(sim: Sim, winners: number[], how: 'mission' | 'last' | 'time'): void {
