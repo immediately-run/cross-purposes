@@ -276,7 +276,7 @@ arrived late. It was dropped after the owner played it: nobody could tell what i
   block it. Most fighting therefore happens along streets, at corners and across the river. At most
   four members of a team can fire at once.
 - **R-19** Units inside a building take half damage, except from Breachers. Clearing it otherwise takes
-  superior numbers.
+  superior numbers. In the same building Rifles lose their edge over Breachers: that edge is one of range.
 - Teams shoot, pick their targets and heal on their own. No unit has an activated ability that needs fast clicking: the
   game should reward plans, not hand speed.
 
