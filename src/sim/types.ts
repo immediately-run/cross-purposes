@@ -39,6 +39,8 @@ export interface Member {
 export type Order =
   | { t: 'go'; node: number; site: number }
   | { t: 'chase'; team: number }
+  /** Go to another team of ours and become part of it. */
+  | { t: 'join'; team: number }
   /** Wreck a bridge (`bridge` is its number) or a built link (its edge). */
   | { t: 'cut'; bridge: number; edge: number; node: number };
 

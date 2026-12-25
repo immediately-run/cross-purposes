@@ -1,4 +1,4 @@
-import { BALANCE, TEAM_LIMIT, TEAM_SIZE } from '../data/balance.ts';
+import { BALANCE } from '../data/balance.ts';
 import { FACILITY, SITE, siteName, UNIT, unitsText, type Step } from '../lib/describe.ts';
 import { faceOf } from '../render/overlay.ts';
 import type { City } from '../sim/city.ts';
@@ -25,9 +25,7 @@ const FACILITIES = Object.keys(BALANCE.convert) as Array<Exclude<Facility, 'hq'>
 function blocked(view: View, unit: UnitKind): string | null {
   if (unit === 'van') return view.vans[0] >= view.vans[1] ? 'Needs a depot' : null;
   if (unit === 'crew') return view.crews[0] >= view.crews[1] ? 'Four at most' : null;
-  if (view.command[0] + BALANCE.units[unit].command > view.command[1]) return 'No command points';
-  const mine = view.teams.filter((t) => t.owner === view.me);
-  return mine.length >= TEAM_LIMIT && mine.every((t) => t.kinds.length >= TEAM_SIZE) ? 'Teams are full' : null;
+  return view.command[0] + BALANCE.units[unit].command > view.command[1] ? 'No command points' : null;
 }
 
 export default function SiteSheet({ view, city, site, step, send, onDepot, onClose }: Props) {
@@ -91,7 +89,7 @@ export default function SiteSheet({ view, city, site, step, send, onDepot, onClo
           {s.queue.map((q, i) => (
             <span key={i}>
               <Icon name={q.unit} size={18} />
-              {i === 0 ? `${q.left} s` : ''}
+              {q.left <= 0 ? 'waits for a free team' : i === 0 ? `${q.left} s` : ''}
             </span>
           ))}
           <button type="button" className="link" onClick={() => send({ t: 'unmake', site })}>

@@ -128,7 +128,9 @@ export function viewFor(sim: Sim, me: number): View {
       const [owner, facility] = seen ? [s.owner, s.facility] : player.seen[i];
       const limit = s.owner === NEUTRAL ? bal.take.neutral : bal.take.rival;
       return {
-        owner, facility, seen, taker: seen ? s.taker : NEUTRAL, taking: seen ? Math.round((s.taking / limit) * 20) / 20 : 0,
+        owner, facility, seen,
+        // What our own people are doing is known even where they cannot report what they see.
+        taker: seen || s.taker === me ? s.taker : NEUTRAL, taking: seen || s.taker === me ? Math.ceil((s.taking / limit) * 20) / 20 : 0,
         stock: seen ? Math.round((s.stock / bal.economy.siteStock) * 20) / 20 : 1,
         queue: s.owner === me ? s.queue.map((q) => ({ unit: q.unit, left: Math.ceil(q.left) })) : [], tapped: s.tap === me,
       };

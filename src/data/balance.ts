@@ -67,6 +67,8 @@ export const BALANCE = {
     /** What a headquarters brings in a second by itself, so that nobody is ever stuck. */
     hqIncome: goods(0.7, 0.5, 0.2, 0.3),
     vansPerDepot: 4,
+    /** Vans that serve one supply run of a mission at a time. */
+    haulVans: 5,
     crews: 4,
     /** Share of a shipment a tap takes, and of a destroyed van's load its attacker takes. */
     tapShare: 0.25,
@@ -120,7 +122,7 @@ export const BALANCE = {
     lifelineLoads: 8,
     transmit: 90,
     settle: 60,
-    guards: { extraction: 2, heist: 4, data: 2 } as Partial<Record<MissionKind, number>>,
+    guards: { extraction: 2, heist: 3, data: 2 } as Partial<Record<MissionKind, number>>,
   },
 
   /** Seconds. */

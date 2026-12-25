@@ -1,11 +1,11 @@
 // What players can ask for. Everything a player, a bot or another phone sends comes through `apply`,
 // which trusts nothing.
-import { TEAM_LIMIT, TEAM_SIZE } from '../data/balance.ts';
+import { TEAM_LIMIT } from '../data/balance.ts';
 import { distance } from './city.ts';
 import { findWay } from './network.ts';
 import { haulFor } from './missions.ts';
 import { alive, canPay, commandLimit, commandUsed, edgeOf, pay, RATE, scaled, teamById, tell, type Sim } from './sim.ts';
-import { isResource, newTeam } from './step.ts';
+import { fits, isResource, newTeam } from './step.ts';
 import type { Command, Facility, Goods, Job, Link, LinkKind, Order, Refusal, Resource, Team } from './types.ts';
 
 const ORDER_LIMIT = 4;
@@ -166,15 +166,8 @@ function orderTeam(sim: Sim, team: Team, c: Extract<Command, { team: number }>, 
     case 'merge': {
       const into = teamById(world, c.into);
       if (!into || into === team || into.owner !== team.owner) return;
-      if (distance(into.x, into.y, team.x, team.y) > 60) {
-        // Walk over first; ask again on arrival.
-        give({ t: 'go', node: into.node, site: into.inside });
-        return;
-      }
-      if (into.members.length + team.members.length > TEAM_SIZE || (into.cargo && team.cargo)) return refuse('teams');
-      into.members.push(...team.members);
-      into.cargo ??= team.cargo;
-      world.teams = world.teams.filter((t) => t !== team);
+      if (!fits(team, into)) return refuse('teams');
+      give({ t: 'join', team: into.id });
       return;
     }
     case 'split': {
@@ -204,8 +197,6 @@ export function whyNotMake(sim: Sim, player: number, unit: keyof Sim['bal']['uni
   if (unit === 'van') return have('van') >= vanLimit(sim, player) ? 'depots' : null;
   if (unit === 'crew') return have('crew') >= bal.economy.crews ? 'crew' : null;
   if (commandUsed(sim, player) + bal.units[unit].command > commandLimit(sim, player)) return 'command';
-  const teams = world.teams.filter((t) => t.owner === player);
-  if (teams.length >= TEAM_LIMIT && teams.every((t) => t.members.length >= TEAM_SIZE)) return 'teams';
   return null;
 }
 

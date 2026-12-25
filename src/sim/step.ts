@@ -46,6 +46,11 @@ function countLoad(sim: Sim): void {
 
 // ---- teams
 
+/** Metres between two teams that become one. */
+const JOIN_WITHIN = 60;
+export const fits = (t: Team, into: Team): boolean =>
+  into !== t && into.owner === t.owner && into.members.length + t.members.length <= TEAM_SIZE && !(into.cargo && t.cargo);
+
 function stepTeam(sim: Sim, t: Team): void {
   const { world, city } = sim;
   const order = t.orders[0];
@@ -55,6 +60,24 @@ function stepTeam(sim: Sim, t: Team): void {
   }
   // Teams told to fight stop for it; quiet ones keep going.
   if (t.stance === 'engage' && world.tick - t.fought < 8 && t.fought >= 0 && order.t !== 'cut' && inReach(sim, t)) return;
+
+  if (order.t === 'join') {
+    const into = world.teams.find((o) => o.id === order.team);
+    if (!into || !fits(t, into)) {
+      t.orders.shift();
+      return;
+    }
+    if (distance(t.x, t.y, into.x, into.y) < JOIN_WITHIN) {
+      into.members.push(...t.members);
+      into.cargo ??= t.cargo;
+      world.teams = world.teams.filter((o) => o !== t);
+      return;
+    }
+    leave(t);
+    if (world.tick % 10 === 0 || (t.path.length === 0 && t.edge < 0)) headFor(sim, t, ahead(sim, into), travelOf(t), teamSpeed(sim, t));
+    advance(sim, t, travelOf(t), teamSpeed(sim, t));
+    return;
+  }
 
   if (order.t === 'chase') {
     const prey = world.teams.find((o) => o.id === order.team);
@@ -164,7 +187,11 @@ function stepSites(sim: Sim): void {
     if (isResource(kind) && s.stock < siteStock) s.stock = Math.min(siteStock, s.stock + refill[kind] * half);
     if (s.queue.length > 0 && s.owner !== NEUTRAL) {
       s.queue[0].left -= half;
-      if (s.queue[0].left <= 0) spawn(sim, i, s.queue.shift()!.unit);
+      if (s.queue[0].left <= 0) {
+        const next = s.queue.shift()!;
+        // With all teams in use it waits here, and lets the others pass.
+        if (!spawn(sim, i, next.unit)) s.queue.push({ ...next, left: 0 });
+      }
     }
     const here = inside.get(i);
     if (!here) {
@@ -261,26 +288,27 @@ export const newWorker = (sim: Sim, owner: number, node: number, kind: 'crew' | 
   return w;
 };
 
-function spawn(sim: Sim, site: number, unit: UnitKind): void {
+/** What goes together without being asked: agents, trucks and the Head keep to themselves. */
+const trade = (kind: UnitKind): string => (kind === 'agent' || kind === 'truck' || kind === 'head' ? kind : 'army');
+
+/** False if there is no team for it to be in. */
+function spawn(sim: Sim, site: number, unit: UnitKind): boolean {
   const { world, city, bal } = sim;
   const { owner } = world.sites[site];
   const { node } = city.sites[site];
-  tell(sim, { to: owner, t: 'made', unit, site });
   if (unit === 'crew' || unit === 'van') {
     newWorker(sim, owner, node, unit);
-    return;
+    tell(sim, { to: owner, t: 'made', unit, site });
+    return true;
   }
   const member: Member = { kind: unit as TeamUnit, hp: bal.units[unit].hp };
   const mine = world.teams.filter((t) => t.owner === owner);
-  // Join a team of the same trade that waits here, else form a new one, else join any that has room.
-  const trade = (t: Team) => t.members.every((m) => m.kind === 'agent') === (unit === 'agent') && !t.members.some((m) => m.kind === 'head');
-  const room = mine.filter((t) => t.members.length < TEAM_SIZE).sort((a, b) => distance(a.x, a.y, city.nodes[node].x, city.nodes[node].y) - distance(b.x, b.y, city.nodes[node].x, city.nodes[node].y));
-  const waiting = room.find((t) => t.inside === site && trade(t));
+  const waiting = mine.find((t) => t.inside === site && t.members.length < TEAM_SIZE && t.members.every((m) => trade(m.kind) === trade(unit)));
   if (waiting) waiting.members.push(member);
-  else if (mine.length < TEAM_LIMIT) {
-    const t = newTeam(sim, owner, node, [member]);
-    t.inside = site;
-  } else (room.find(trade) ?? room[0])?.members.push(member);
+  else if (mine.length < TEAM_LIMIT) newTeam(sim, owner, node, [member]).inside = site;
+  else return false;
+  tell(sim, { to: owner, t: 'made', unit, site });
+  return true;
 }
 
 // ---- vans and crews
@@ -305,8 +333,8 @@ function chooseRoute(sim: Sim, w: Worker): Route | null {
     for (const o of world.workers) if (o.kind === 'van' && o.task === r.id && o.id !== w.id) busy++;
     let need: number;
     if (r.kind === 'haul') {
-      if (!haulFor(mission, r.from, r.to) || goods[r.res] < bal.economy.vanLoad || busy >= 3) continue;
-      need = busy * 0.8 - 1;
+      if (!haulFor(mission, r.from, r.to) || goods[r.res] < bal.economy.vanLoad || busy >= bal.economy.haulVans) continue;
+      need = busy * 0.6 - 1;
     } else {
       if (world.sites[r.from].stock < bal.economy.vanLoad * (busy + 1) * 0.6) continue;
       need = busy + goods[r.res] / 220;

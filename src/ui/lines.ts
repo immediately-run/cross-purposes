@@ -39,8 +39,8 @@ export class Lines {
       let from = nearestNode(city, t.x, t.y);
       orders.push(t.x, t.y);
       for (const o of own.orders) {
-        const prey = o.t === 'chase' ? view.teams.find((x) => x.id === o.team) : null;
-        const to = o.t === 'chase' ? (prey ? nearestNode(city, prey.x, prey.y) : from) : o.node;
+        const met = o.t === 'chase' || o.t === 'join' ? view.teams.find((x) => x.id === o.team) : null;
+        const to = o.t === 'chase' || o.t === 'join' ? (met ? nearestNode(city, met.x, met.y) : from) : o.node;
         if (to === from) continue;
         orders.push(...this.way(view, from, to));
         from = to;

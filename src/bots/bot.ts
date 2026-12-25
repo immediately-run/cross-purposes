@@ -1,6 +1,6 @@
 // A player made of rules. It sees what a person in its place would see and gives the same orders,
 // a few a minute. The styles differ in what they care about, not in what they are allowed.
-import { BALANCE, TEAM_LIMIT, type Balance } from '../data/balance.ts';
+import { BALANCE, TEAM_LIMIT, TEAM_SIZE, type Balance } from '../data/balance.ts';
 import { distance, type City, type SiteDef } from '../sim/city.ts';
 import { NEUTRAL, type Command, type Facility, type Goods, type Resource, type TeamUnit, type UnitKind } from '../sim/types.ts';
 import type { OwnTeam, TeamView, View } from '../sim/view.ts';
@@ -49,8 +49,9 @@ export interface Bot {
   pace: number;
   ban: Ban;
   next: number;
-  /** When each team was last given something to do. */
+  /** When each team was last given something to do, and by when it should have got there. */
   told: Record<number, number>;
+  due: Record<number, number>;
   /** Guards it knows of or reckons with: strength by site. */
   guards: Record<number, number>;
   /** Careful play on behalf of a person who is away. */
@@ -58,7 +59,7 @@ export interface Bot {
 }
 
 export const createBot = (style: Style, pace: number, ban: Ban = {}, caretaker = false): Bot => ({
-  style, pace, ban, next: 10, told: {}, guards: {}, caretaker,
+  style, pace, ban, next: 10, told: {}, due: {}, guards: {}, caretaker,
 });
 
 const has = (goods: Goods, cost: Goods): boolean =>
@@ -74,7 +75,8 @@ interface Option {
 export function decide(bot: Bot, view: View, city: City, roll: () => number, bal: Balance = BALANCE): Command | null {
   if (view.tick < bot.next || view.over || view.players[view.me].out) return null;
   bot.next = view.tick + (600 / bot.pace) * (0.7 + 0.6 * roll());
-  const options = new Mind(bot, view, city, bal).think();
+  const mind = new Mind(bot, view, city, bal);
+  const options = mind.think();
   let best: Option | null = null;
   for (const o of options) {
     // People do not always pick the very best either.
@@ -82,9 +84,15 @@ export function decide(bot: Bot, view: View, city: City, roll: () => number, bal
     if (o.score > 0 && (!best || o.score > best.score)) best = o;
   }
   if (!best) return null;
-  if (best.team !== undefined) bot.told[best.team] = view.tick;
+  if (best.team !== undefined) {
+    bot.told[best.team] = view.tick;
+    bot.due[best.team] = view.tick + mind.journey(best.team, best.command) * 10;
+  }
   return best.command;
 }
+
+/** How much stronger than the guards a team must be to beat them behind their walls. */
+const FORCE = 1.6;
 
 const strength = (bal: Balance, t: TeamView): number =>
   t.kinds.reduce((sum, k, i) => sum + (bal.units[k].dps >= 8 ? ((bal.units[k].dps * bal.units[k].hp) / 1000) * (t.health[i] / 100) : 0), 0) ** 0.8;
@@ -133,6 +141,25 @@ class Mind {
     return this.options;
   }
 
+  /** Seconds an order should take, streets and a little work at the end included. */
+  journey(team: number, c: Command): number {
+    const t = this.mine.find((o) => o.id === team);
+    if (!t) return 0;
+    const into = c.t === 'merge' ? this.mine.find((o) => o.id === c.into) : null;
+    const node = c.t === 'go' ? (c.site >= 0 ? this.city.sites[c.site].node : c.node) : -1;
+    const to = into ?? this.city.nodes[node];
+    const speed = Math.min(...t.kinds.map((k) => this.bal.units[k].speed));
+    return to ? (distance(t.x, t.y, to.x, to.y) * 1.45) / speed + 25 : 40;
+  }
+
+  /** Strength already at or on its way to a site. */
+  private sent(site: number, not?: TeamView): number {
+    return this.mine.reduce((n, t) => {
+      const o = t.own.orders[0];
+      return t !== not && (o ? o.t === 'go' && o.site === site : t.inside === site) ? n + Math.max(0.1, strength(this.bal, t)) : n;
+    }, 0);
+  }
+
   private save(): void {
     const unit = this.missionUnit();
     const { mission } = this.v;
@@ -145,7 +172,7 @@ class Mind {
       if (!this.owned.some((s) => this.v.sites[s.id].facility === maker) && !this.v.jobs.some((j) => j.facility === maker)) put(this.bal.convert[maker].cost);
     }
     if (mission.kind === 'lifeline' && mission.stage === 1) this.reserve.metal += 350;
-    if (mission.kind === 'haul' || mission.kind === 'relocation' || mission.kind === 'lifeline') this.reserve[mission.res] += this.bal.economy.vanLoad;
+    if (mission.kind === 'haul' || mission.kind === 'relocation' || mission.kind === 'lifeline') this.reserve[mission.res] += this.bal.economy.vanLoad * (mission.stage > 0 ? 4 : 1);
   }
 
   private spare(cost: Goods, by = 1): boolean {
@@ -161,17 +188,17 @@ class Mind {
     return this.city.nodes[this.city.sites[site].node];
   }
 
-  /** Whether a team can be sent somewhere without undoing an order it was just given. */
-  private idle(t: TeamView & { own: OwnTeam }, patience = 260): boolean {
+  /** Whether a team can be sent somewhere without undoing an order it was just given; `patience` seconds are enough when it is urgent. */
+  private idle(t: TeamView & { own: OwnTeam }, patience = 1e6): boolean {
     if (t.own.orders.length === 0) return true;
     const o = t.own.orders[0];
     if (o.t === 'go' && o.site >= 0 && t.inside === o.site) {
       const s = this.v.sites[o.site];
       // Never walk off in the middle of a job.
       if (t.own.work > 0 || (s.taker === this.v.me && s.taking > 0)) return false;
-      return s.owner === this.v.me || (this.v.tick - (this.bot.told[t.id] ?? 0)) / 10 > 45;
+      return s.owner === this.v.me || this.v.tick > (this.bot.due[t.id] ?? 0) + 150;
     }
-    return (this.v.tick - (this.bot.told[t.id] ?? -1e6)) / 10 > patience;
+    return this.v.tick > (this.bot.due[t.id] ?? 0) || (this.v.tick - (this.bot.told[t.id] ?? -1e6)) / 10 > patience;
   }
 
   private hasHead = (t: TeamView): boolean => t.kinds.includes('head');
@@ -192,7 +219,11 @@ class Mind {
     if (this.v.sites[site].seen) {
       this.bot.guards[site] = this.v.teams.reduce((n, t) => n + (t.owner === NEUTRAL && t.inside === site ? strength(this.bal, t) : 0), 0);
     }
+    // They go home at the curfew.
+    if (this.time > this.bal.clock.curfew) return 0;
     const { kind } = this.city.sites[site];
+    const { mission } = this.v;
+    if (this.bot.guards[site] === undefined && mission.kind === 'heist' && site === mission.sites[0]) return this.bal.missions.guards.heist! ** 0.8;
     return this.bot.guards[site] ?? (kind === 'police' || kind === 'gov' || kind === 'museum' ? 1 : 0);
   }
 
@@ -238,13 +269,19 @@ class Mind {
     if (v.vans[0] >= v.vans[1] && routes > v.vans[1] && depots.length < 3) this.toFacility('depot', 0.9);
   }
 
+  /** The team at a site that a new soldier would join, if any. */
+  private room = (site: number): boolean => this.mine.some((t) => t.inside === site && t.kinds.length < TEAM_SIZE && t.kinds.every((k) => k !== 'agent' && k !== 'truck' && k !== 'head'));
+
   private make(unit: UnitKind, score: number, cost: Goods, vital = false): void {
     if (this.bot.ban.units?.includes(unit) || !(vital ? has(this.v.goods, cost) : this.spare(cost))) return;
+    const pool = unit === 'van' || unit === 'crew';
+    // Keep one of the six teams free for the specialists the mission needs.
+    const free = this.mine.length < TEAM_LIMIT - (vital ? 0 : 1);
     let best = -1;
     let least = Infinity;
     for (const s of this.owned) {
       const { facility, queue } = this.v.sites[s.id];
-      if (!facility || !this.bal.makes[facility].includes(unit) || queue.length >= 2) continue;
+      if (!facility || !this.bal.makes[facility].includes(unit) || queue.length >= 2 || (!pool && !free && (vital || !this.room(s.id)))) continue;
       const wait = queue.reduce((n, q) => n + q.left, 0);
       if (wait < least) {
         least = wait;
@@ -275,12 +312,15 @@ class Mind {
     // Small teams of the same trade are stronger as one.
     const strongest = Math.max(0, ...this.mine.filter(this.fighters).map((t) => strength(bal, t)));
     const weak = this.time > 100 && strongest < this.power();
-    if (weak || this.mine.length >= TEAM_LIMIT - 1) {
+    const crowded = this.mine.length >= TEAM_LIMIT - 1;
+    if (weak || crowded) {
       for (const a of this.mine) {
         for (const b of this.mine) {
           if (a.id >= b.id || !this.fighters(a) || !this.fighters(b) || a.kinds.length + b.kinds.length > 6 || !this.idle(b)) continue;
+          // Nobody runs after a team that is walking away.
+          if (a.own.orders.length > 0 && a.inside < 0) continue;
           if (a.kinds.includes('armour') !== b.kinds.includes('armour')) continue;
-          this.want((weak ? 2.4 : 1.1) / (1 + distance(a.x, a.y, b.x, b.y) / 700), { t: 'merge', team: b.id, into: a.id }, b.id);
+          this.want((needs !== null && crowded ? 3 : weak ? 2.4 : 1.1) / (1 + distance(a.x, a.y, b.x, b.y) / 700), { t: 'merge', team: b.id, into: a.id }, b.id);
         }
       }
     }
@@ -291,7 +331,7 @@ class Mind {
     const { mission, sites } = this.v;
     if (mission.stage === 2) return 3;
     const guard = Math.max(0, ...mission.sites.map((s) => (sites[s].owner === this.v.me || mission.done.includes(s) ? 0 : this.guards(s))));
-    return Math.max(guard * 1.15, mission.kind === 'heist' && mission.stage < 2 ? 3.5 : 0);
+    return guard * FORCE;
   }
 
   private missionNeedsAgents(): boolean {
@@ -374,7 +414,7 @@ class Mind {
     const send = (site: number, score: number, fit: (t: TeamView) => boolean, power = 0) => {
       for (const t of this.mine) {
         if (!fit(t) || (this.bot.ban.blind ? false : strength(bal, t) < power)) continue;
-        if (!this.idle(t, m.stage === 2 ? 40 : 200)) continue;
+        if (!this.idle(t, m.stage === 2 ? 60 : undefined)) continue;
         this.go(score * near(t, site) * (0.8 + Math.min(0.4, strength(bal, t) * 0.05)), t, site);
       }
     };
@@ -398,7 +438,7 @@ class Mind {
     }
     /** Take and keep a site; send somebody back if it is threatened. */
     const hold = (site: number, score: number) => {
-      if (!own(site)) send(site, score, (t) => this.takes(t) && (this.fighters(t) || v.sites[site].owner === NEUTRAL), this.guards(site) * 0.9);
+      if (!own(site) && this.sent(site) <= this.guards(site) * FORCE) send(site, score, (t) => this.takes(t) && (this.fighters(t) || v.sites[site].owner === NEUTRAL), this.guards(site) * 0.9);
     };
     switch (m.kind) {
       case 'extraction':
@@ -411,9 +451,8 @@ class Mind {
       case 'heist': {
         const [from] = m.sites;
         const truck = this.mine.find((t) => t.kinds.includes('truck'));
-        const strong = this.bot.guards[from] ?? 3;
         const clear = v.sites[from].owner === v.me || this.guards(from) === 0;
-        if (!clear) send(from, urge, (t) => this.fighters(t), strong * 1.1);
+        if (!clear) send(from, urge, (t) => this.fighters(t), this.guards(from) * FORCE);
         else if (truck && this.idle(truck, 30)) this.go(urge * 2, truck, from);
         if (clear) send(from, urge * 0.5, (t) => this.fighters(t) && t !== truck);
         return;
@@ -560,10 +599,16 @@ class Mind {
     // Keep a team at home once there is something to lose.
     if (this.time > 240 && taste.guard > 0.9) {
       const back = this.hq();
-      if (back >= 0 && !this.mine.some((t) => this.fighters(t) && t.inside === back)) {
+      if (back >= 0 && this.sent(back) <= this.head()) {
         for (const t of this.mine) if (this.fighters(t) && this.idle(t)) this.go(taste.guard * 0.7, t, back);
       }
     }
+  }
+
+  /** What the Head itself counts for. */
+  private head(): number {
+    const t = this.mine.find(this.hasHead);
+    return t ? strength(this.bal, t) : 0;
   }
 
   /** The Head stays indoors, and leaves when the walls come down. */
