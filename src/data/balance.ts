@@ -116,7 +116,7 @@ export const BALANCE = {
 
   missions: {
     /** Scales the work of each mission until all take the same time; fitted by simulation. */
-    effort: { extraction: 2.25, heist: 0.9, data: 2.75, haul: 0.97, relocation: 0.83, lifeline: 0.87 } as Record<MissionKind, number>,
+    effort: { extraction: 2.2, heist: 0.9, data: 2.48, haul: 0.92, relocation: 0.75, lifeline: 0.72 } as Record<MissionKind, number>,
     /** Seconds in each hiding place, and at the object with the truck. */
     search: 45,
     load: 20,
@@ -131,7 +131,7 @@ export const BALANCE = {
     /** Seconds the Head must stay in the new headquarters. */
     settle: 60,
     lifelineLoads: 20,
-    guards: { extraction: 4, heist: 4, data: 3 } as Partial<Record<MissionKind, number>>,
+    guards: { extraction: 4, heist: 3, data: 3 } as Partial<Record<MissionKind, number>>,
   },
 
   /** Seconds. */

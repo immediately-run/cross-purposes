@@ -196,7 +196,8 @@ export function whyNotMake(sim: Sim, player: number, unit: keyof Sim['bal']['uni
   const have = (kind: string) => world.workers.filter((w) => w.owner === player && w.kind === kind).length + queued(kind);
   if (unit === 'van') return have('van') >= vanLimit(sim, player) ? 'depots' : null;
   if (unit === 'crew') return have('crew') >= bal.economy.crews ? 'crew' : null;
-  if (commandUsed(sim, player) + bal.units[unit].command > commandLimit(sim, player)) return 'command';
+  // Who has lost a lieutenant may be over the limit, and must be able to train the next one.
+  if (bal.units[unit].command > 0 && commandUsed(sim, player) + bal.units[unit].command > commandLimit(sim, player)) return 'command';
   return null;
 }
 

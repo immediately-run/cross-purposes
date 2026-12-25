@@ -56,6 +56,8 @@ export interface Bot {
   guards: Record<number, number>;
   /** What each rival team it has met consists of. */
   met: Record<number, UnitKind[]>;
+  /** When it gave which order: what the game refuses must not be asked for again and again. */
+  asked: Record<string, number>;
   /** Roads it has asked for, by the site they lead to. */
   roads: number[];
   /** Careful play on behalf of a person who is away. */
@@ -63,7 +65,7 @@ export interface Bot {
 }
 
 export const createBot = (style: Style, pace: number, ban: Ban = {}, caretaker = false): Bot => ({
-  style, pace, ban, next: 10, told: {}, due: {}, guards: {}, met: {}, roads: [], caretaker,
+  style, pace, ban, next: 10, told: {}, due: {}, guards: {}, met: {}, asked: {}, roads: [], caretaker,
 });
 
 const has = (goods: Goods, cost: Goods): boolean =>
@@ -83,11 +85,13 @@ export function decide(bot: Bot, view: View, city: City, roll: () => number, bal
   const options = mind.think();
   let best: Option | null = null;
   for (const o of options) {
+    if (view.tick - (bot.asked[JSON.stringify(o.command)] ?? -1e6) < (o.command.t === 'make' ? 80 : 300)) continue;
     // People do not always pick the very best either.
     o.score *= 0.85 + 0.3 * roll();
     if (o.score > 0 && (!best || o.score > best.score)) best = o;
   }
   if (!best) return null;
+  bot.asked[JSON.stringify(best.command)] = view.tick;
   if (best.command.t === 'link' && best.command.kind === 'express') bot.roads.push(best.command.b);
   if (best.team !== undefined) {
     bot.told[best.team] = view.tick;
@@ -97,7 +101,7 @@ export function decide(bot: Bot, view: View, city: City, roll: () => number, bal
 }
 
 /** How much stronger than the guards a team must be to beat them behind their walls. */
-const FORCE = 1.6;
+const FORCE = 1.5;
 
 const strength = (bal: Balance, t: TeamView): number =>
   t.kinds.reduce((sum, k, i) => sum + (bal.units[k].dps >= 8 ? ((bal.units[k].dps * bal.units[k].hp) / 1000) * (t.health[i] / 100) : 0), 0) ** 0.8;
@@ -191,6 +195,16 @@ class Mind {
     const host = teams.sort((a, b) => pull(b) - pull(a))[0];
     this.host = host.id;
     if (host.inside !== home && this.idle(host)) this.go(2.6, host, home);
+    // Call in as many of the others as it takes, nearest first.
+    let kinds = host.kinds.length;
+    let power = siege(this.bal, host);
+    for (const t of teams.slice(1).sort((a, b) => distance(a.x, a.y, at.x, at.y) - distance(b.x, b.y, at.x, at.y))) {
+      if (power >= this.power() || kinds + t.kinds.length > TEAM_SIZE) continue;
+      kinds += t.kinds.length;
+      power += siege(this.bal, t);
+      if (t.inside === home && host.inside === home) this.want(3, { t: 'merge', team: t.id, into: host.id }, t.id);
+      else if (t.inside !== home && this.idle(t)) this.go(2.4, t, home);
+    }
   }
 
   private save(): void {
@@ -548,13 +562,14 @@ class Mind {
         const [a, b] = m.sites;
         hold(a, urge * 1.8);
         hold(b, urge * 1.8);
-        if (m.stage === 1 && own(a) && own(b) && !v.jobs.some((j) => j.link === 'track' || j.link === 'tunnel')) {
+        const metal = (bal.links.track.metal * distance(this.at(a).x, this.at(a).y, this.at(b).x, this.at(b).y) * 1.2) / 100;
+        if (m.stage === 1 && own(a) && own(b) && v.goods.metal >= metal && !v.jobs.some((j) => j.link === 'track' || j.link === 'tunnel')) {
           this.want(3, { t: 'link', kind: 'track', a: city.sites[a].node, b: city.sites[b].node });
         }
         if (m.stage === 2) {
           this.haul(a, b, urge);
           const up = v.links.some((l) => l.kind === 'track' && l.owner === v.me && l.a === city.sites[a].node && l.b === city.sites[b].node);
-          if (!up && !v.jobs.some((j) => j.link === 'track')) this.want(3, { t: 'link', kind: 'track', a: city.sites[a].node, b: city.sites[b].node });
+          if (!up && v.goods.metal >= metal && !v.jobs.some((j) => j.link === 'track')) this.want(3, { t: 'link', kind: 'track', a: city.sites[a].node, b: city.sites[b].node });
         }
       }
     }

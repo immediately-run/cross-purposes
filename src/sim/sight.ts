@@ -60,9 +60,11 @@ export function stepSight(sim: Sim): void {
     for (const w of world.workers) if (w.owner === p || sees(w.x, w.y, false)) mine.workers.add(w.id);
     world.sites.forEach((s, i) => {
       const at = city.nodes[city.sites[i].node];
-      if (s.owner !== p && !mine.sites[i] && !sees(at.x, at.y, false, moving)) return;
-      mine.sites[i] = 1;
       const old = player.seen[i];
+      const seen = s.owner === p || mine.sites[i] === 1 || sees(at.x, at.y, false, moving);
+      if (seen) mine.sites[i] = 1;
+      // Nobody has to be there to notice that one of our own buildings is gone.
+      else if (old?.[0] !== p) return;
       if (old && old[0] === s.owner && old[1] === s.facility) return;
       player.seen[i] = [s.owner, s.facility];
     });

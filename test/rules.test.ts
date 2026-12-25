@@ -70,6 +70,18 @@ test('with six teams in use a new soldier waits, and a van passes', () => {
   assert.equal(sim.world.sites[hq].queue.length, 0);
 });
 
+test('you know when a building of yours is lost, even if nobody saw it', () => {
+  const sim = match();
+  const site = freeSite(sim);
+  sim.world.sites[site].owner = 0;
+  stepSight(sim);
+  sim.world.sites[site].owner = 1;
+  stepSight(sim);
+  const known = viewFor(sim, 0).sites[site];
+  assert.equal(known.owner, 1);
+  assert.equal(known.seen, false);
+});
+
 test('walls protect people indoors, but not from breachers', () => {
   const hurt = (kind: 'rifles' | 'breachers'): number => {
     const sim = match();
