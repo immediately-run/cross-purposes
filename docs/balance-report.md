@@ -17,7 +17,7 @@ of two, each deal played both ways round. ± is the 95% interval.
 |---|---|---|---|
 | **B-1** Missions | each 22–28% | extraction 25.6, heist 23.5, data 25.1, haul 24.8, relocation 27.8, lifeline 23.2 (± 2.7) | pass |
 | **B-2** Starts | each 22–28% | 27.6, 23.6, 24.2, 24.5 (± 2.2) | pass |
-| **B-3** Styles | 4 or more in the equilibrium | still running | – |
+| **B-3** Styles | 4 or more in the equilibrium, none above 55% against it | only the raider; none above 50% against it | **fail** |
 | **B-4** Without breachers | 30–47% | 49.1 (± 3.7) | **fail** |
 | **B-4** Without armoured cars | 30–47% | 48.6 (± 3.7) | **fail** |
 | **B-4** Without agents | 30–47% | 46.4 (± 3.7) | pass |
@@ -29,7 +29,7 @@ of two, each deal played both ways round. ± is the 95% interval.
 | **B-9** Length | median 20–24 min, 80% within 15–30, under 10% by the clock | 21.4 min, 81.7%, 9.9% | pass, narrowly |
 | **B-10** Ended by elimination | under 20% | 0.3% | pass |
 | **B-11** The same at each bot speed | as B-1 to B-4 | B-1 fails at all three speeds, see below; B-2 to B-4 were not split by speed | **fail** |
-| **B-12** 40 orders a minute against 15 | at most 60% | still running | – |
+| **B-12** 40 orders a minute against 15 | at most 60% | 50.9 (± 3.7) | pass |
 | **B-13** Without spying | 30–50% | 48.6 (± 3.7) | pass |
 
 The three failures of B-4 and the passes of B-4, B-5 and B-13 lie within the error of the limit, so a repeat could turn
@@ -45,6 +45,23 @@ some of them round. What is certain is that breachers, armoured cars and lieuten
 
 Slow players win extraction too often. Fast ones win data too often and heist too rarely. One number per mission
 cannot repair that.
+
+### Styles against each other
+
+How often the style on the left wins, 120 duels a pair (± 9):
+
+| | rusher | raider | builder | economist | infiltrator | turtle |
+|---|---|---|---|---|---|---|
+| rusher | – | 45.8 | 50.8 | 55.8 | 46.7 | 52.5 |
+| raider | 54.2 | – | 59.2 | 54.2 | 58.3 | 58.3 |
+| builder | 49.2 | 40.8 | – | 51.7 | 50.0 | 52.5 |
+| economist | 44.2 | 45.8 | 48.3 | – | 45.8 | 55.8 |
+| infiltrator | 53.3 | 41.7 | 50.0 | 54.2 | – | 45.0 |
+| turtle | 47.5 | 41.7 | 47.5 | 44.2 | 55.0 | – |
+
+The raider, who goes for rivals' buildings and vans, beats every other style: 56.8% (± 4.0) over all its duels. So there is a best
+style for bots, though its lead is small and no pair is further apart than 59 to 41. A single pair says little at this
+number of duels; the raider's total does.
 
 ### Why the leader so often loses
 
