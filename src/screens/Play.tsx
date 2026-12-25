@@ -252,9 +252,9 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
   );
   useEffect(() => {
     if (news.length === 0) return;
-    const timer = window.setTimeout(() => setNews((n) => n.filter((x) => performance.now() - x.id < NEWS_MS)), 1000);
-    return () => clearTimeout(timer);
-  }, [news, view]);
+    const timer = window.setInterval(() => setNews((n) => n.filter((x) => performance.now() - x.id < NEWS_MS)), 500);
+    return () => clearInterval(timer);
+  }, [news]);
   useEffect(() => {
     if (!undo) return;
     const timer = window.setTimeout(() => setUndo(null), 3000);

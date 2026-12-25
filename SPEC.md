@@ -295,8 +295,9 @@ So killing Lieutenants is a real strategy, and the Head faces a real choice betw
 | Safe house | Agent, Lieutenant | hotels |
 | Workshop | Crews; all building work goes 1.5 times as fast | metal works |
 
-- **R-22** A controlled site and its block take the owner's colour. Its marker also carries the owner's
-  shape, so colour is never the only signal.
+- **R-22** A controlled site and its block take the owner's colour and a roof pattern of
+  their own, and its marker has the owner's shape, so colour is never the only signal. The four colours
+  stay apart with every kind of colour blindness.
 
 ### 6.2 Links
 

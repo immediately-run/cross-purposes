@@ -54,10 +54,16 @@ export class Table {
     while (chairs.length < Math.max(2, seats)) {
       const [name] = names.splice(Math.floor(roll() * names.length), 1);
       const [style] = styles.splice(Math.floor(roll() * styles.length), 1);
-      chairs.push({ person: null, name, away: -1, bot: createBot(guided ? 'turtle' : style, guided ? 3 : PACES[level]) });
+      chairs.push({ person: null, name, away: -1, bot: createBot(guided ? 'turtle' : style, guided ? 1.5 : PACES[level]) });
     }
     const fixed: MissionKind[] = guided ? ['haul', 'relocation'] : [];
-    return new Table(deal(city, BALANCE, seed, chairs.map((c) => c.name), fixed), chairs, Math.floor(roll() * 2 ** 31));
+    const sim = deal(city, BALANCE, seed, chairs.map((c) => c.name), fixed);
+    // The first match is for learning, so there is less to deliver and no hurry.
+    if (guided) {
+      sim.world.players[0].mission.need = 600;
+      sim.world.players[1].mission.need *= 3;
+    }
+    return new Table(sim, chairs, Math.floor(roll() * 2 ** 31));
   }
 
   static restore(city: City, { world, chairs, roll }: Checkpoint): Table {

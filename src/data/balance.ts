@@ -116,15 +116,16 @@ export const BALANCE = {
 
   missions: {
     /** Scales the work of each mission until all take the same time; fitted by simulation. */
-    effort: { extraction: 1.4, heist: 1.05, data: 1.75, haul: 1.2, relocation: 0.88, lifeline: 1.05 } as Record<MissionKind, number>,
+    effort: { extraction: 1.8, heist: 1.31, data: 2.3, haul: 1.35, relocation: 0.8, lifeline: 1.12 } as Record<MissionKind, number>,
     /** Seconds in each hiding place, and at the object with the truck. */
     search: 45,
     load: 20,
     /** Seconds an agent needs in each archive, and the data to go out. */
     infiltrate: 75,
     transmit: 210,
-    /** Speed of a team with the person or object. */
+    /** Speed of a truck with the object, and of people with the person they escort. */
     carrying: 0.75,
+    escorting: 0.55,
     haulGoods: 1100,
     relocationLoads: 8,
     /** Seconds the Head must stay in the new headquarters. */

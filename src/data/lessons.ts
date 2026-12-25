@@ -29,6 +29,14 @@ export function lessonOf(view: View, picked: boolean, opened: boolean): Lesson |
   }
   if (view.sites[goal].owner !== view.me) return { icon: view.mission.kind, text: 'Now your mission: tap the line at the top to see it, then send rifles to the marked building.' };
   if (!view.routes.some((r) => r.kind === 'haul')) return { icon: 'route', text: 'The meeting place is yours. Tap the line at the top and start the supply run.' };
+  const { res, have, need } = view.mission;
+  if (view.goods[res] < 100 && have < need) {
+    return { icon: res, text: `You are short of ${res}. Take more buildings that give it: their markers show the same sign as at the top.` };
+  }
+  if (view.vans[0] < view.vans[1]) return { icon: 'van', text: 'You may have more vans than you do. Make one at your headquarters or a depot: they carry everything.' };
+  if (view.vans[1] < 8 && !view.jobs.some((j) => j.facility === 'depot')) {
+    return { icon: 'depot', text: 'You have all the vans one headquarters can handle. Turn a building into a depot, best near your mission, and make more.' };
+  }
   if (view.mission.stage < 2) return { icon: 'haul', text: 'Keep the goods coming: more vans, more sites. Soon everybody will know where you deliver, so put soldiers there.' };
   return null;
 }

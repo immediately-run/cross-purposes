@@ -1,10 +1,10 @@
-// Colours of the map. The four players differ in brightness as well as hue, and each also has a
-// shape and a roof pattern of its own, so nobody has to tell them apart by colour alone.
-export const PLAYER_COLORS = ['#ff7ccf', '#ffb93b', '#45c8f5', '#9be564'];
+// Colours of the map. The four players' stay apart with every kind of colour blindness, and each
+// player also has a shape and a roof pattern, so nobody has to tell them apart by colour alone.
+export const PLAYER_COLORS = ['#fb89e8', '#eecd28', '#527dfe', '#d7faa9'];
 export const PLAYER_SHAPES = ['circle', 'square', 'diamond', 'hexagon'] as const;
 export type Shape = (typeof PLAYER_SHAPES)[number];
 
-export const GUARD_COLOR = '#c9c6d6';
+export const GUARD_COLOR = '#85848b';
 
 export const colorOf = (owner: number): string => (owner < 0 ? GUARD_COLOR : PLAYER_COLORS[owner % 4]);
 export const shapeOf = (owner: number): Shape => (owner < 0 ? 'circle' : PLAYER_SHAPES[owner % 4]);

@@ -159,11 +159,10 @@ export class Stage {
     const hit: Hit = { x, y, node: nearestNode(city, x, y), teams: [], site: -1, bridge: 0, link: -1 };
     if (!view) return hit;
     const d = { view, motion: this.motion, ...this.highlights };
-    hit.teams = badges(cam, d, performance.now())
+    const teams = badges(cam, d, performance.now())
       .map((b) => ({ id: b.t.id, off: Math.hypot(b.x - sx, b.y - sy) }))
       .filter((b) => b.off < REACH)
-      .sort((a, b) => a.off - b.off)
-      .map((b) => b.id);
+      .sort((a, b) => a.off - b.off);
     let least = REACH;
     city.sites.forEach((s, i) => {
       const off = Math.hypot(screenX(cam, s.x) - sx, screenY(cam, s.y) - sy) + (prominent(cam, d, i) ? 0 : 8);
@@ -172,6 +171,8 @@ export class Stage {
         hit.site = i;
       }
     });
+    // Teams stand right over the building they are in: the nearer of the two is meant.
+    hit.teams = teams.filter((b) => b.off <= least).map((b) => b.id);
     least = REACH;
     city.bridgeAt.forEach((b, i) => {
       const off = Math.hypot(screenX(cam, b.x) - sx, screenY(cam, b.y) - sy);
