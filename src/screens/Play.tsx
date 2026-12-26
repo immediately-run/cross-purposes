@@ -606,7 +606,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
         )}
         {!sheet && !mode && chosen && own && (
           <TeamPanel key={chosen.id} team={chosen} own={own} canSplit={mine.length < TEAM_LIMIT} others={mine.length - 1} words={city.words}
-            van={vehicle && workerName(view, vehicle)} send={send} onJoin={() => setMode({ t: 'join', team })}
+            metro={lines.rideOf(view, chosen.id)?.map((s) => city.sites[s].name)} van={vehicle && workerName(view, vehicle)} send={send} onJoin={() => setMode({ t: 'join', team })}
             onMove={() => setMode({ t: 'move' })} onClose={() => select(undefined)}
             onTransport={() => setMode({ t: chosen.kinds.includes('truck') ? 'load' : 'ride' })} />
         )}

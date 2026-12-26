@@ -17,6 +17,8 @@ interface Props {
   canSplit: boolean;
   others: number;
   words: Words;
+  /** Names of the stations it rides between on its way. */
+  metro?: string[];
   van?: string;
   onTransport: () => void;
   onMove: () => void;
@@ -26,7 +28,7 @@ interface Props {
 }
 
 /** What the selected team can be told besides where to go. */
-export default function TeamPanel({ team, own, canSplit, others, words, van, send, onJoin, onTransport, onMove, onClose }: Props) {
+export default function TeamPanel({ team, own, canSplit, others, words, metro, van, send, onJoin, onTransport, onMove, onClose }: Props) {
   const [splitting, setSplitting] = useState(false);
   const [picked, setPicked] = useState<number[]>([]);
   const quiet = own.stance === 'quiet';
@@ -71,7 +73,7 @@ export default function TeamPanel({ team, own, canSplit, others, words, van, sen
   const pickup = order?.t === 'join' && order.pickup;
   const riding = team.ride === 1 || team.ride === 2;
   const armed = team.kinds.some((kind) => BALANCE.units[kind].dps > 0);
-  const status = team.ride === 3 ? `On the ${words.ride}` :
+  const status = team.ride === 3 ? `On the ${words.ride}${metro ? ` to ${metro[1]}` : ''}` :
     team.ride === 1 ? `Waiting for ${van ?? 'a van'}` :
     team.ride === 2 ? `Aboard ${van ?? 'a van'}` :
     pickup ? 'Picking up a team' :
@@ -88,6 +90,7 @@ export default function TeamPanel({ team, own, canSplit, others, words, van, sen
     team.ride === 3 ? `Wait for the next ${words.stop} to board a vehicle.` :
     seats && passengers.length ? 'Unload to give the riders separate orders.' :
     seats ? 'Load a team or tap where to drive.' :
+    metro ? `Takes the ${words.ride} from ${metro[0]} to ${metro[1]}.` :
     face === 'head' ? 'Keep your Head safe. Lose it and you’re out.' :
     face === 'breachers' ? 'Tap a bridge or link to cut it.' :
     quiet ? 'Quiet teams only shoot back.' :
