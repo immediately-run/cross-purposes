@@ -26,11 +26,16 @@ export default function Minimap({ city, view, stage, targets }: Props) {
     ctx.setTransform(2, 0, 0, 2, 0, 0);
     ctx.clearRect(0, 0, WIDTH, height);
     ctx.fillStyle = '#22344d';
+    ctx.strokeStyle = '#22344d';
+    ctx.lineWidth = 1.5;
     for (const [ring] of city.file.water) {
       const points = unpack(ring);
       ctx.beginPath();
       for (let i = 0; i < points.length; i += 2) ctx.lineTo(points[i] * k, points[i + 1] * k);
+      ctx.closePath();
       ctx.fill();
+      // A stream is thinner than a pixel at this size.
+      ctx.stroke();
     }
     view.sites.forEach((s, i) => {
       if (s.owner < 0) return;

@@ -18,7 +18,7 @@ export const SITE: Record<SiteKind, { name: string; about: string }> = {
   museum: { name: 'Museum', about: 'Guarded.' },
   gov: { name: 'Government office', about: 'Guarded.' },
   hotel: { name: 'Hotel', about: 'Half price as a safe house.' },
-  station: { name: 'Station', about: 'People ride from any station to any other in 15 seconds, unless a rival holds it.' },
+  station: { name: '{Stop}', about: 'People ride from any {stop} to any other in 15 seconds, unless a rival holds it.' },
 };
 
 export const FACILITY: Record<Facility, { name: string; about: string }> = {
@@ -44,17 +44,17 @@ export const UNIT: Record<UnitKind, { name: string; many: string; about: string 
 
 export const LINK: Record<LinkKind, { name: string; about: string; start: string; end: string }> = {
   express: { name: 'Express road', about: 'Vehicles go two and a half times as fast. Everybody can use it.', start: 'Tap where the road starts.', end: 'Tap where it ends.' },
-  tunnel: { name: 'Tunnel', about: 'A hidden short cut for your people and vans, even under the river.', start: 'Tap where the tunnel starts.', end: 'Tap where it comes out.' },
+  tunnel: { name: 'Tunnel', about: 'A hidden short cut for your people and vans, even under the {water}.', start: 'Tap where the tunnel starts.', end: 'Tap where it comes out.' },
   track: { name: 'Track', about: 'The fastest way for your vans and people, between two buildings you hold.', start: 'Tap the building the track starts from.', end: 'Tap the building it goes to.' },
-  pontoon: { name: 'Pontoon bridge', about: 'A new river crossing for everybody.', start: 'Tap one bank of the river.', end: 'Tap the other bank.' },
+  pontoon: { name: 'Pontoon bridge', about: 'A new crossing of the {water} for everybody.', start: 'Tap one bank of the {water}.', end: 'Tap the other bank.' },
   block: { name: 'Road block', about: 'Closes a street to everybody else.', start: 'Tap a crossing.', end: 'Tap the next crossing along the street.' },
 };
 
 export const MISSION: Record<MissionKind, { name: string; brief: string; steps: [string, string, string] }> = {
   extraction: {
     name: 'Extraction',
-    brief: 'Somebody you need is hidden in one of three buildings. Find them and get them out of the city.',
-    steps: ['Search the marked buildings', 'Find the contact', 'Bring the contact to the station and hold it until the train leaves'],
+    brief: 'Somebody you need is hidden in one of three buildings. Find them and get them out of the {place}.',
+    steps: ['Search the marked buildings', 'Find the contact', 'Bring the contact to the {stop} and hold it until the {leaves} leaves'],
   },
   heist: {
     name: 'Heist',
@@ -73,7 +73,7 @@ export const MISSION: Record<MissionKind, { name: string; brief: string; steps: 
   },
   relocation: {
     name: 'Relocation',
-    brief: 'Your headquarters is no longer safe. Prepare a house across the river and move your Head there.',
+    brief: 'Your headquarters is no longer safe. Prepare a house across the {water} and move your Head there.',
     steps: ['Take the new house', 'Supply it', 'Bring the Head there and stay for a while'],
   },
   lifeline: {
@@ -85,17 +85,17 @@ export const MISSION: Record<MissionKind, { name: string; brief: string; steps: 
 
 /** How to get in the way of each mission, for somebody who has found out about it. */
 export const FOIL: Record<MissionKind, string> = {
-  extraction: 'Their contact has to leave by train: wait at the station with soldiers.',
+  extraction: 'Their contact has to leave by {leaves}: wait at the {stop} with soldiers.',
   heist: 'They need a truck, and breachers stop trucks. Get between the museum and the drop-off.',
   data: 'Everything goes out through one telecom site. Hold it, and they are stuck.',
   haul: 'Take the meeting place from them, or stop the vans on their way to it.',
-  relocation: 'Their Head must cross the river to the new house. Take the house, or cut the bridge.',
+  relocation: 'Their Head must cross the {water} to the new house. Take the house, or cut the bridge.',
   lifeline: 'Take one end of their track, or cut the track with breachers.',
 };
 
 export function siteName(city: City, id: number): string {
   const { kind, name } = city.sites[id];
-  if (kind === 'station') return /pályaudvar/.test(name) ? name : `${name} station`;
+  if (kind === 'station') return /pályaudvar/.test(name) ? name : `${name} ${city.words.stop}`;
   return name ? `${SITE[kind].name}, ${name}` : SITE[kind].name;
 }
 
@@ -139,7 +139,7 @@ export function nextStep(view: View, city: City): Step {
       if (m.dropped >= 0) return { text: 'Pick up the contact', sites: [] };
       if (m.stage === 2) {
         const waiting = mine.some((t) => t.cargo > 0 && t.inside === m.sites[3]);
-        return { text: waiting ? `Hold ${name(m.sites[3])} until the train leaves: ${Math.max(0, Math.ceil(seconds(BALANCE, 'extraction', 'board') - m.have))} s` : `Bring the contact to ${name(m.sites[3])}`, sites: [m.sites[3]] };
+        return { text: waiting ? `Hold ${name(m.sites[3])} until the ${city.words.leaves} leaves: ${Math.max(0, Math.ceil(seconds(BALANCE, 'extraction', 'board') - m.have))} s` : `Bring the contact to ${name(m.sites[3])}`, sites: [m.sites[3]] };
       }
       return { text: `Search the marked buildings: ${m.done.length} of 3 done`, sites: left };
     case 'heist':

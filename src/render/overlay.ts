@@ -235,7 +235,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
     ctx.lineWidth = d.site === i ? 3.5 : 1.5;
     ctx.strokeStyle = d.site === i ? '#ffffff' : s.owner === NEUTRAL ? '#6d6a84' : '#0a0b11';
     ctx.stroke();
-    icon(ctx, s.facility ?? def.kind, x, y, 18, s.owner === NEUTRAL ? '#d9d6e8' : '#14101a');
+    icon(ctx, s.facility ?? (def.kind === 'station' ? city.words.icon : def.kind), x, y, 18, s.owner === NEUTRAL ? '#d9d6e8' : '#14101a');
     if (target || choice) {
       outline(ctx, 'circle', x, y, r + 6);
       ctx.strokeStyle = '#ffffff';
@@ -347,7 +347,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
     ctx.lineWidth = 3;
     ctx.strokeStyle = color;
     ctx.stroke();
-    icon(ctx, t.ride === 3 ? 'station' : faceOf(t), x, y, 14, color);
+    icon(ctx, t.ride === 3 ? city.words.icon : faceOf(t), x, y, 14, color);
     if (health < 0.98) bar(ctx, x, y + r + 4, 26, health, health > 0.5 ? '#8fe388' : '#ff6b6b');
     if (t.kinds.length > 1) chip(ctx, x + r - 1, y - r + 1, String(t.kinds.length), color);
     if (t.cargo > 0) {

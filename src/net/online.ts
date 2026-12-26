@@ -1,5 +1,6 @@
 // A session that survives its host. The screens hold on to this one object while the phone behind it
 // changes from guest to host, or back, underneath.
+import type { PlaceId } from '../data/places.ts';
 import type { City } from '../sim/city.ts';
 import { GuestSession } from './guestSession.ts';
 import { HostSession } from './hostSession.ts';
@@ -10,17 +11,17 @@ import { SessionBase, type Handover, type Session } from './session.ts';
 export class OnlineSession extends SessionBase implements Session {
   private inner: HostSession | GuestSession;
   private detach: Array<() => void> = [];
-  private readonly city: City;
+  private readonly cityOf: (id: PlaceId) => City;
   private readonly room: Room;
   private readonly id: string;
   private readonly name: string;
 
-  constructor(city: City, room: Room, id: string, name: string, as: 'host' | 'guest') {
+  constructor(cityOf: (id: PlaceId) => City, room: Room, id: string, name: string, as: 'host' | 'guest') {
     super({
       stage: 'connecting', isHost: as === 'host', solo: false, guided: false, me: id, code: room.code, players: [],
-      settings: { seats: 4, level: 'normal' }, playing: false, free: [], trouble: null, gone: null,
+      settings: { seats: 4, level: 'normal', place: 'budapest' }, playing: false, free: [], trouble: null, gone: null,
     });
-    this.city = city;
+    this.cityOf = cityOf;
     this.room = room;
     this.id = id;
     this.name = name;
@@ -29,8 +30,8 @@ export class OnlineSession extends SessionBase implements Session {
   }
 
   private host(handover?: Handover, settings?: Settings): HostSession {
-    const { city, room, id, name } = this;
-    return new HostSession({ city, room, id, name, handover, settings, onReplaced: (epoch) => this.rejoin(epoch) });
+    const { cityOf, room, id, name } = this;
+    return new HostSession({ cityOf, room, id, name, handover, settings, onReplaced: (epoch) => this.rejoin(epoch) });
   }
 
   private guest(epoch?: number, onNobody?: () => void): GuestSession {

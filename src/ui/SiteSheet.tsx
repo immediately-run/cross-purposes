@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { say } from '../data/places.ts';
 import { BALANCE } from '../data/balance.ts';
 import { blocked, FACILITIES, isCheap, priceAt } from '../lib/build.ts';
 import { FACILITY, SITE, siteName, UNIT, unitsText, type Step } from '../lib/describe.ts';
@@ -39,9 +40,9 @@ export default function SiteSheet({ view, city, site, step, send, onDepot, onClo
 
   return (
     <section className="sheet site" aria-label={siteName(city, site)}>
-      <Selection owner={s.owner} kind={s.facility ?? kind} title={s.facility ? about.name : siteName(city, site)}
+      <Selection owner={s.owner} kind={s.facility ?? (kind === 'station' ? city.words.icon : kind)} title={s.facility ? about.name : siteName(city, site)}
         onClose={onClose} status={<>
-          <b>{owner}{!s.seen && !mine ? ' · Last known' : ''}</b> {about.about}
+          <b>{owner}{!s.seen && !mine ? ' · Last known' : ''}</b> {say(city.words, about.about)}
           {resource && s.seen && ` Stock: ${Math.round(s.stock * 100)}%.`}
           {s.taking > 0 && ` Capture: ${Math.round(s.taking * 100)}%.`}
         </>}>

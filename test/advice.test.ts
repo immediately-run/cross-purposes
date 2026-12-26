@@ -5,11 +5,11 @@ import { advise } from '../src/lib/advice.ts';
 import { Table } from '../src/net/table.ts';
 import { command } from '../src/sim/commands.ts';
 import { viewFor } from '../src/sim/view.ts';
-import { budapest } from '../tools/balance/play.ts';
+import { cityOf } from '../tools/balance/play.ts';
 
 test('the advice alone wins the match for learning', () => {
   for (const seed of [1001, 2002]) {
-    const table = Table.open(budapest(), [{ id: 'x', name: 'x' }], 2, 'easy', seed, true);
+    const table = Table.open(cityOf('budapest'), [{ id: 'x', name: 'x' }], 2, 'easy', seed, true);
     const { world } = table.sim;
     while (!world.over) {
       table.advance(1);

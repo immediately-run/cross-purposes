@@ -1,3 +1,4 @@
+import type { PlaceId } from '../data/places.ts';
 import type { City } from '../sim/city.ts';
 import type { Command, GameEvent } from '../sim/types.ts';
 import { startClock } from './clock.ts';
@@ -37,7 +38,7 @@ interface Guest {
 }
 
 interface Options {
-  city: City;
+  cityOf: (id: PlaceId) => City;
   /** Null when playing alone. */
   room: Room | null;
   id: string;
@@ -51,7 +52,7 @@ interface Options {
 
 /** The phone that runs the match; everyone else sends it their orders. Also used for playing alone. */
 export class HostSession extends SessionBase implements Session {
-  private readonly city: City;
+  private readonly cityOf: (id: PlaceId) => City;
   private readonly me: LobbyPlayer;
   private readonly guests = new Map<string, Guest>();
   private readonly signaling: Signaling | null;
@@ -67,13 +68,13 @@ export class HostSession extends SessionBase implements Session {
   private paused = false;
   private copying = false;
 
-  constructor({ city, room, id, name, guided = false, handover, settings, onReplaced }: Options) {
+  constructor({ cityOf, room, id, name, guided = false, handover, settings, onReplaced }: Options) {
     const me: LobbyPlayer = { id, name: cleanName(name), host: true, online: true };
     super({
       stage: 'lobby', isHost: true, solo: room === null, guided, me: id, code: room?.code ?? '', players: [me],
-      settings: settings ?? { seats: guided ? 2 : 4, level: 'normal' }, playing: false, free: [], trouble: null, gone: null,
+      settings: settings ?? { seats: guided ? 2 : 4, level: 'normal', place: 'budapest' }, playing: false, free: [], trouble: null, gone: null,
     });
-    this.city = city;
+    this.cityOf = cityOf;
     this.me = me;
     this.epoch = handover?.epoch ?? 0;
     this.address = hostAddress(this.epoch);
@@ -82,7 +83,7 @@ export class HostSession extends SessionBase implements Session {
     this.stopClock = startClock(BEAT_MS, this.beat);
     window.addEventListener('pagehide', this.leave);
     if (handover?.copy) {
-      this.table = Table.restore(city, handover.copy);
+      this.table = Table.restore(cityOf(this.ui.settings.place), handover.copy);
       // Everybody else has to find this phone first.
       for (const c of this.table.chairs) if (c.person && c.person !== id) this.table.setAway(c.person, true);
       this.table.setAway(id, false);
@@ -323,8 +324,8 @@ export class HostSession extends SessionBase implements Session {
     for (const guest of [...this.guests.values()]) if (guest.name && !guest.online) this.guests.delete(guest.id);
     const people = [this.me, ...[...this.guests.values()].filter((g) => g.online)].map(({ id, name }) => ({ id, name }));
     const seed = crypto.getRandomValues(new Uint32Array(1))[0];
-    const { seats, level } = this.ui.settings;
-    this.table = Table.open(this.city, people, Math.max(seats, people.length), level, seed, this.ui.guided);
+    const { seats, level, place } = this.ui.settings;
+    this.table = Table.open(this.cityOf(place), people, Math.max(seats, people.length), level, seed, this.ui.guided);
     for (const guest of this.guests.values()) guest.differ.reset();
     this.paused = false;
     this.sinceCopy = COPY_MS;

@@ -119,8 +119,10 @@ function dealMission(sim: Sim, kind: MissionKind, homes: number[], p: number, us
   const others = homes.filter((h) => h !== home.id);
   /** A site at about this distance from a place, not on top of anybody's headquarters. */
   const near = (from: number, want: number, kinds: string[], not: number[] = []): number => {
-    const fit = city.sites.filter((s) => !used.has(s.id) && !not.includes(s.id) && (kinds.length === 0 || kinds.includes(s.kind)) &&
-      others.every((h) => apart(h, s.id) > 350) && apart(home.id, s.id) > 200);
+    const open = city.sites.filter((s) => !used.has(s.id) && !not.includes(s.id) && (kinds.length === 0 || kinds.includes(s.kind)));
+    // On a small map every one of a kind may lie next to somebody's headquarters.
+    const away = open.filter((s) => others.every((h) => apart(h, s.id) > 350) && apart(home.id, s.id) > 200);
+    const fit = away.length > 0 ? away : open;
     const ranked = fit.map((s) => ({ id: s.id, off: Math.abs(apart(from, s.id) - want) })).sort((a, b) => a.off - b.off);
     return pick(ranked.slice(0, 5)).id;
   };
@@ -149,8 +151,9 @@ function dealMission(sim: Sim, kind: MissionKind, homes: number[], p: number, us
     case 'haul':
       return { ...m, sites: [near(home.id, 750, [])], need: Math.round((bal.missions.haulGoods * effort) / bal.economy.vanLoad) * bal.economy.vanLoad, res: res() };
     case 'relocation': {
-      const across = city.sites.filter((s) => city.bank[s.node] !== city.bank[home.node] && !used.has(s.id) &&
-        others.every((h) => apart(h, s.id) > 450));
+      const beyond = city.sites.filter((s) => city.bank[s.node] !== city.bank[home.node] && !used.has(s.id));
+      const away = beyond.filter((s) => others.every((h) => apart(h, s.id) > 450));
+      const across = away.length > 0 ? away : beyond;
       const ranked = across.sort((s, t) => Math.abs(apart(home.id, s.id) - 1100) - Math.abs(apart(home.id, t.id) - 1100));
       return { ...m, sites: [pick(ranked.slice(0, 6)).id], need: Math.max(1, Math.round(bal.missions.relocationLoads * effort)), res: res() };
     }

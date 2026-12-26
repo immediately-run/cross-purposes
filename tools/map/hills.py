@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Fetch the shape of the ground for a game map.
 
-    python3 tools/map/hills.py src/data/budapest.json src/data/budapest-hills.json
+    python3 tools/map/hills.py budapest src/data/budapest.json src/data/budapest-hills.json
 
 Needs Pillow and numpy. Reads the open Terrain Tiles (https://registry.opendata.aws/terrain-tiles/);
 who made the data is in src/data/LICENSE-hills.md. Heights are only for looks: no rule reads them.
@@ -9,9 +9,10 @@ who made the data is in src/data/LICENSE-hills.md. Heights are only for looks: n
 import io, json, math, sys, urllib.request
 import numpy as np
 from PIL import Image
+from cities import CITIES
 
 # The same corner and scale as in build.py: south, west, north, east.
-S, W, N, E = 47.4840, 19.0200, 47.5160, 19.0860
+S, W, N, E = CITIES[sys.argv[1]]['bbox']
 MX, MY = 111320 * math.cos(math.radians((S + N) / 2)), 110574
 ZOOM, STEP = 14, 40
 URL = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{}/{}/{}.png'
@@ -58,4 +59,4 @@ def main(city, target):
     open(target, 'w').write('{"step":%d,"cols":%d,"rows":[\n%s\n]}\n' % (STEP, cols, ',\n'.join(json.dumps(r, separators=(',', ':')) for r in steps)))
 
 
-main(sys.argv[1], sys.argv[2])
+main(sys.argv[2], sys.argv[3])

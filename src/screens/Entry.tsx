@@ -38,8 +38,8 @@ export default function Entry({ invited, name, onName, onEnter }: Props) {
         </h1>
         <p className="lede">
           {invited
-            ? 'You are invited to a match for Budapest. Everybody gets a different secret mission in the same streets.'
-            : 'Budapest, street by street. Everybody has a secret mission, and everybody needs the same bridges.'}
+            ? 'You are invited to a match. Everybody gets a different secret mission in the same streets.'
+            : 'Budapest or Bátorove Kosihy, street by street. Everybody has a secret mission, and everybody needs the same bridges.'}
         </p>
         <div className="field">
           <label className="label" htmlFor="name">

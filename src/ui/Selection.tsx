@@ -6,7 +6,7 @@ import Icon from './Icon.tsx';
 import Portrait from './Portrait.tsx';
 
 interface Props {
-  kind: UnitKind | SiteKind | Facility;
+  kind: UnitKind | SiteKind | Facility | 'bus';
   owner: number;
   title: string;
   health?: number;

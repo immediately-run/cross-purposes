@@ -3,8 +3,8 @@
 **Status:** built; this describes the game as it is · **Updated:** 2026-12-26
 
 Two to four players run rival organisations in the same real city. Each has a different secret
-mission, and all of them need the same bridges, streets, fuel and buildings. The first map is
-central Budapest, built from OpenStreetMap.
+mission, and all of them need the same bridges, streets, fuel and buildings. There are two maps,
+built from OpenStreetMap: central Budapest, and the village of Bátorove Kosihy ([§2.4](#24-bátorove-kosihy)).
 
 How to read this: **R-n** marks a rule. The numbers behind the rules are in
 [`src/data/balance.ts`](src/data/balance.ts), which decides if the two ever differ. How they were
@@ -15,7 +15,7 @@ reached is in [docs/balance-report.md](docs/balance-report.md). The owner's answ
 
 ## 1. What the game is
 
-You see Budapest from above at an angle, with real streets and real building outlines, coloured by
+You see the city from above at an angle, with real streets and real building outlines, coloured by
 who controls them. You start with a headquarters, your **Head** (the king), a few crews and some
 stock. A sealed mission tells you what you alone must do, for example *move the prisoner held near
 Astoria to Déli station*. You take over buildings, run supplies through streets that everyone else
@@ -39,7 +39,7 @@ Three rules carry it:
 
 ### 1.1 Not in version 1
 
-Other cities, ranked play, accounts, chat beyond pings, saved games, replays, more than four
+Ranked play, accounts, chat beyond pings, saved games, replays, more than four
 players, playable factions with different units.
 
 ### 1.2 What playing on a phone decides
@@ -57,7 +57,7 @@ The phone is the design target, not a smaller version of a desktop game. Four ru
 
 ## 2. The map
 
-### 2.1 The area
+### 2.1 Budapest
 
 A rectangle of **4.96 × 3.54 km**, 47.484–47.516 N, 19.020–19.086 E. I extracted it and measured it:
 
@@ -69,7 +69,7 @@ A rectangle of **4.96 × 3.54 km**, 47.484–47.516 N, 19.020–19.086 E. I extr
 | Rail terminals | Nyugati, Keleti, Déli |
 | Packed building outlines | 476 KB, 163 KB compressed |
 
-![The first map](docs/budapest-area.png)
+![Central Budapest](docs/budapest-area.png)
 
 What the measurements mean for the design:
 
@@ -91,7 +91,8 @@ What the measurements mean for the design:
 
 An offline script (`tools/map/`) reads a city extract and writes compact JSON that is committed to
 the repository. The game never calls an OpenStreetMap server while running. A city is a bounding
-box plus a small rules file, so a second city needs no engine change.
+box plus an entry in `tools/map/cities.py`, so another place needs no engine change. What things are called
+there (metro or bus, river or stream) is in `src/data/places.ts`.
 
 | Layer | From | Used for |
 |---|---|---|
@@ -121,7 +122,7 @@ On a phone 390 pixels wide, a fingertip covers about 44 pixels. Measured against
 | City | 3.5 km | 2 px | 38 px |
 | District (normal play) | 700 m | 12 px | 191 px |
 
-Single buildings are too small to tap, so the game is played on 172 **sites**: real buildings
+Single buildings are too small to tap, so the game is played on **sites**, 172 of them in Budapest: real buildings
 picked by the script, spread evenly, each with a large marker. A tap selects the nearest one.
 
 - **R-35** Only sites can be taken. A site brings its **block** with it: the ordinary buildings around
@@ -140,6 +141,24 @@ picked by the script, spread evenly, each with a large marker. A tap selects the
 | Station | tags | metro | the 3 terminals, metro stops |
 
 Fuel is the scarcest by geography. That is a feature: it is the resource to fight over.
+
+### 2.4 Bátorove Kosihy
+
+A village of 3,500 people in the south of Slovakia: **3.40 × 3.15 km**, 47.8195–47.8480 N, 18.3930–18.4385 E, with
+1,627 buildings and 68 sites. The host chooses the place in the lobby. The first match for learning is always in Budapest.
+
+- **The stream takes the place of the river.** The Vojnický potok divides the village, with 37 sites on one side and 31
+  on the other, and exactly three streets cross it. It is drawn wider than it is.
+- **The bus takes the place of the metro**, with the village's seven stops as stations. The rules are the same, so
+  it runs even when the bridges are cut.
+- **Streets are long and have few crossings.** The script puts a place to stop on them about every 120 m, so that sites have doors
+  and teams can stand between crossings. Field tracks count as lanes.
+- **Most sites are stand-ins.** OpenStreetMap says of few buildings here what they are. The fuel station, the
+  post office, the fire station, the municipal office and two shops play themselves. Ordinary buildings with a
+  large footprint play the banks, museums and the rest; nothing says that they are such a thing in reality.
+- **R-4 needs help here**, because the map data does not mark every school and kindergarten. Their house numbers are listed in
+  `tools/map/cities.py`. Those of the health centre, the pharmacy and the day centre were not to be found and are missing.
+- The balance was fitted in Budapest and only measured here ([report](docs/balance-report.md#bátorove-kosihy)).
 
 ---
 
@@ -191,7 +210,7 @@ Missions are made from the map at the start, not written by hand:
 2. **Distances.** Each mission's buildings lie at set distances from home and from each other: the first
    450 to 750 m from home, the last of an extraction or heist across town. Only a relocation starts further
    off, because it has to cross the river. One
-   of the five best-fitting buildings is taken at random, never within 350 m of a headquarters.
+   of the five best-fitting buildings is taken at random, not within 350 m of a headquarters unless the map has no other.
 3. **Variety.** Everybody gets a different kind of mission. In one match of five, two players get the
    same kind, with different buildings.
 4. **Equal work.** Distances and amounts are fitted so that each kind wins equally often (B-1). The
@@ -338,7 +357,7 @@ confirm.
 - **R-23** Breachers can cut a bridge or link. A Crew can repair a bridge.
 - **R-24** An Agent alone in a rival's resource site **taps** it after 30 s. From then on 40% of
   what leaves it goes to the tapper, until the owner's soldiers go in and find the tap.
-- **R-44** People on foot ride from any metro station to any other in 15 seconds, unless a rival holds one
+- **R-44** People on foot ride from any station of the metro or bus to any other in 15 seconds, unless a rival holds one
   of the two. Teams use it by themselves when it is quicker. Vehicles, and people who escort somebody, cannot.
 
 **R-25** Each street carries a limited number of vehicles by class. Above that, speed falls in
@@ -609,7 +628,7 @@ src/bots/      the six styles, using the same orders as players
 src/net/       from Maze raid: room, signalling, link; new: sessions, handover, what each guest is told
 src/render/    WebGL2 scene, camera, markers, touch
 src/ui/        React: HUD, sheets, mission card, results; src/screens/ holds the full screens
-src/data/      balance.ts, budapest.json, budapest-hills.json, texts
+src/data/      balance.ts, places.ts, a map and a hills file for each place, texts
 tools/map/     OpenStreetMap → map file, terrain → hills
 tools/balance/ simulator, fitter, gates
 ```

@@ -1,4 +1,5 @@
 import { advise } from '../lib/advice.ts';
+import { say } from '../data/places.ts';
 import { FOIL, MISSION, siteName } from '../lib/describe.ts';
 import type { City } from '../sim/city.ts';
 import type { Command } from '../sim/types.ts';
@@ -51,8 +52,8 @@ export default function RivalsSheet({ view, city, send, onShow, onClose }: Props
             </div>
             {i.kind && (
               <p>
-                <b>{MISSION[i.kind].name}.</b> {i.level === 3 && `${Math.round(i.progress * 100)}% done: ${MISSION[i.kind].steps[i.stage].toLowerCase()}. `}
-                {FOIL[i.kind]}
+                <b>{MISSION[i.kind].name}.</b> {i.level === 3 && `${Math.round(i.progress * 100)}% done: ${say(city.words, MISSION[i.kind].steps[i.stage]).toLowerCase()}. `}
+                {say(city.words, FOIL[i.kind])}
               </p>
             )}
             {i.sites.length > 0 && (

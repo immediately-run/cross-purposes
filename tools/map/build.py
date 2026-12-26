@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Turn an OpenStreetMap extract into a game map.
 
-    python3 tools/map/build.py budapest.osm.pbf src/data/budapest.json
+    python3 tools/map/build.py budapest budapest.osm.pbf src/data/budapest.json
 
-Needs osmium, shapely and numpy. The city is the CITY block below; everything else is generic.
+Needs osmium, shapely and numpy. What is special about a place is in cities.py; everything here is generic.
 Output is a derivative database of OpenStreetMap and stays under the ODbL (src/data/LICENSE-ODbL.md).
 """
 import collections, heapq, json, math, os, pickle, sys
@@ -11,30 +11,11 @@ import numpy as np
 import osmium
 from shapely import transform, wkb
 from shapely.geometry import LineString, Point, Polygon, box
-from shapely.ops import unary_union
+from shapely.ops import substring, unary_union
 from shapely.strtree import STRtree
+from cities import CITIES
 
-CITY = {
-    'name': 'Budapest',
-    'bbox': (47.4840, 19.0200, 47.5160, 19.0860),  # south, west, north, east
-    # Metro lines as ordered station names. Lines run in tunnels: M2 crosses under the river.
-    'metro': {
-        'M1': ['Vörösmarty tér', 'Deák Ferenc tér', 'Bajcsy-Zsilinszky út', 'Opera', 'Oktogon', 'Vörösmarty utca',
-               'Kodály körönd', 'Bajza utca', 'Hősök tere'],
-        'M2': ['Déli pályaudvar', 'Széll Kálmán tér', 'Batthyány tér', 'Kossuth Lajos tér', 'Deák Ferenc tér', 'Astoria',
-               'Blaha Lujza tér', 'Keleti pályaudvar'],
-        'M3': ['Nyugati pályaudvar', 'Arany János utca', 'Deák Ferenc tér', 'Ferenciek tere', 'Kálvin tér', 'Corvin-negyed'],
-        'M4': ['Fővám tér', 'Kálvin tér', 'Rákóczi tér', 'II. János Pál pápa tér', 'Keleti pályaudvar'],
-    },
-    'bridges': ['Margit híd', 'Széchenyi lánchíd', 'Erzsébet híd', 'Szabadság híd'],
-    'landmarks': {'Országház': 'Parliament', 'Magyar Állami Operaház': 'Opera', 'Szent István-bazilika': 'Basilica',
-                  'Budavári Palota': 'Castle', 'Citadella': 'Citadel', 'Magyar Nemzeti Múzeum': 'National Museum',
-                  'Központi Vásárcsarnok': 'Great Market Hall', 'Nagy zsinagóga': 'Great Synagogue',
-                  'Mátyás-templom': 'Matthias Church'},
-    # How many sites of each kind, and the least share of them west of the river.
-    'quota': {'money': 22, 'food': 22, 'fuel': 20, 'metal': 20, 'comms': 12, 'police': 10, 'museum': 14, 'gov': 14, 'hotel': 14},
-    'west_share': 0.34,
-}
+CITY = CITIES[sys.argv[1]]
 S, W, N, E = CITY['bbox']
 MX, MY = 111320 * math.cos(math.radians((S + N) / 2)), 110574
 WIDTH, HEIGHT = (E - W) * MX, (N - S) * MY
@@ -42,7 +23,8 @@ AREA = box(0, 0, WIDTH, HEIGHT)
 PROTECTED = {'place_of_worship', 'school', 'kindergarten', 'hospital', 'clinic', 'childcare', 'social_facility', 'monastery',
              'grave_yard', 'college', 'nursing_home'}
 PROTECTED_BUILDING = {'church', 'chapel', 'cathedral', 'synagogue', 'school', 'kindergarten', 'hospital', 'mosque', 'temple'}
-KINDS = {
+WORK = {'commercial', 'office', 'retail', 'industrial', 'farm_auxiliary'}
+KINDS = {kind: values | CITY.get('kinds', {}).get(kind, set()) for kind, values in {
     'money': {'bank', 'bureau_de_change', 'jewelry', 'casino', 'mall'},
     'food': {'supermarket', 'marketplace', 'convenience', 'greengrocer', 'bakery', 'butcher'},
     'fuel': {'fuel', 'parking', 'car_rental', 'charging_station'},
@@ -52,9 +34,11 @@ KINDS = {
     'museum': {'museum', 'gallery'},
     'gov': {'government', 'townhall', 'courthouse'},
     'hotel': {'hotel', 'hostel'},
-}
+}.items()}
 ROAD = {'primary': 3, 'primary_link': 2, 'trunk': 3, 'secondary': 3, 'secondary_link': 2, 'tertiary': 2, 'tertiary_link': 1,
-        'unclassified': 1, 'residential': 1, 'living_street': 1, 'pedestrian': 0, 'service': 0}
+        'unclassified': 1, 'residential': 1, 'living_street': 1, 'pedestrian': 0, 'service': 0,
+        **CITY.get('roads', {})}
+KEYS = ('amenity', 'tourism', 'shop', 'office', 'railway', 'leisure', 'historic') + CITY.get('keys', ())
 
 
 def read(path):
@@ -68,7 +52,7 @@ def read(path):
             kind = ('buildings' if 'building' in t else
                     'water' if t.get('natural') == 'water' or t.get('waterway') == 'riverbank' else
                     'parks' if t.get('leisure') in ('park', 'garden') or t.get('landuse') in ('grass', 'forest', 'recreation_ground')
-                    or t.get('natural') == 'wood' else None)
+                    or t.get('natural') == 'wood' or any(t.get(k) == v for k, v in CITY.get('parks', ())) else None)
             if not kind:
                 return
             try:
@@ -80,19 +64,23 @@ def read(path):
 
         def way(self, w):
             t = dict(w.tags)
-            if 'highway' not in t and 'railway' not in t:
+            stream = 'waterway' in t and t.get('name') in CITY.get('streams', {})
+            if 'highway' not in t and 'railway' not in t and not stream:
                 return
             try:
                 g = wkb.loads(f.create_linestring(w), hex=True)
             except Exception:
                 return
-            if g.intersects(bounds):
+            if stream:
+                # A line on the map, but water on the ground.
+                out['streams'].append((w.id, t, g))
+            elif g.intersects(bounds):
                 out['roads' if 'highway' in t else 'rail'].append((w.id, t, g, [n.ref for n in w.nodes]))
 
         def node(self, n):
             if n.location.valid() and W < n.location.lon < E and S < n.location.lat < N and len(n.tags):
                 t = dict(n.tags)
-                if any(k in t for k in ('amenity', 'railway', 'tourism', 'office', 'shop', 'historic', 'station')):
+                if any(k in t for k in ('amenity', 'railway', 'tourism', 'office', 'shop', 'historic', 'station') + CITY.get('keys', ())) or t.get('highway') == 'bus_stop':
                     out['nodes'].append((n.id, t, (n.location.lon, n.location.lat)))
 
     Handler().apply_file(path, locations=True)
@@ -120,13 +108,15 @@ def delta(c):
 
 def street_graph(data):
     pos, adj = {}, collections.defaultdict(dict)
-    for _, t, g, refs in data['roads']:
+    for way, t, g, refs in data['roads']:
         level = ROAD.get(t['highway'])
         if level is None or t.get('area') == 'yes' or t.get('access') in ('private', 'no') and level == 0:
             continue
         if t['highway'] == 'service' and t.get('service') in ('parking_aisle', 'driveway'):
             continue
-        bridge = CITY['bridges'].index(t['name']) + 1 if t.get('bridge') and t.get('name') in CITY['bridges'] else 0
+        # A bridge goes by its own name, or by the number of its way where it has none.
+        name = CITY.get('bridge_ways', {}).get(way, t.get('name'))
+        bridge = CITY['bridges'].index(name) + 1 if t.get('bridge') and name in CITY['bridges'] else 0
         pts = [(x, y) for x, y, *_ in project(g).coords]
         for (a, p), (b, q) in zip(zip(refs, pts), zip(refs[1:], pts[1:])):
             if a == b or not all(4 <= v[0] <= WIDTH - 4 and 4 <= v[1] <= HEIGHT - 4 for v in (p, q)):
@@ -214,7 +204,26 @@ def contract(pos, adj):
         # Two carriageways of one street become one wide street.
         if (i, j) not in edges or edges[i, j][0] > length:
             edges[i, j] = (length, max(level, edges.get((i, j), (0, 0))[1]), bridge, c, name)
-    return nodes, edges
+    return nodes, split(nodes, edges) if 'split' in CITY else edges
+
+
+def split(nodes, edges):
+    """Give long streets without a crossing places to stand and doors to enter by."""
+    out = {}
+    for (a, b), (length, level, bridge, c, name) in edges.items():
+        parts = 1 if bridge else max(1, round(length / CITY['split']))
+        line, last = LineString(c), a
+        for k in range(1, parts + 1):
+            if k < parts:
+                p = line.interpolate(k / parts, normalized=True)
+                nodes.append((p.x, p.y)); to = len(nodes) - 1
+            else:
+                to = b
+            piece = list(substring(line, (k - 1) / parts, k / parts, normalized=True).coords)
+            i, j = min(last, to), max(last, to)
+            out[i, j] = (length / parts, level, bridge, piece if last < to else piece[::-1], name)
+            last = to
+    return out
 
 
 def main(source, target):
@@ -230,6 +239,12 @@ def main(source, target):
     edge_items = list(edges.items())
     edge_tree = STRtree([LineString(e[3]) for _, e in edge_items])
 
+    def shapes(kind):
+        """Areas on the map in metres; a stream gets the width that cities.py gives it."""
+        if kind == 'streams':
+            return [project(g).buffer(CITY['streams'][t['name']] / 2) for _, t, g in data.get('streams', ())]
+        return [project(g).buffer(0) for _, _, g in data[kind]]
+
     # ---- buildings
     buildings = []
     for _, t, g in data['buildings']:
@@ -244,26 +259,37 @@ def main(source, target):
             if p.area >= 40 and AREA.contains(p.centroid):
                 buildings.append({'g': p, 't': t, 'levels': levels, 'tags': set(), 'names': {t.get('name')}})
     tree = STRtree([b['g'] for b in buildings])
-    keys = ('amenity', 'tourism', 'shop', 'office', 'railway', 'leisure', 'historic')
     for b in buildings:
-        b['tags'] |= {(k, b['t'][k]) for k in keys if k in b['t']}
+        b['tags'] |= {(k, b['t'][k]) for k in KEYS if k in b['t']}
     for _, t, p in data['nodes']:
         q = project(Point(p))
         for j in tree.query(q):
             if buildings[j]['g'].covers(q):
-                buildings[j]['tags'] |= {(k, t[k]) for k in keys if k in t}
+                buildings[j]['tags'] |= {(k, t[k]) for k in KEYS if k in t}
                 break
+        else:
+            # Where few buildings have tags, the one next to a lone point is what the point is about.
+            near = [j for j in tree.query(q.buffer(CITY.get('snap', 0))) if buildings[j]['g'].area >= 40] if 'snap' in CITY else []
+            if near and any(k in t for k in KEYS):
+                j = min(near, key=lambda j: buildings[j]['g'].distance(q))
+                buildings[j]['tags'] |= {(k, t[k]) for k in KEYS if k in t}
     for b in buildings:
         values = {v for _, v in b['tags']}
-        b['protected'] = bool(values & PROTECTED) or ('office', 'diplomatic') in b['tags'] or b['t']['building'] in PROTECTED_BUILDING
+        b['protected'] = bool(values & PROTECTED) or ('office', 'diplomatic') in b['tags'] or b['t']['building'] in PROTECTED_BUILDING \
+            or b['t'].get('addr:conscriptionnumber') in CITY.get('protected', ())
         b['kinds'] = {k for k, wanted in KINDS.items() if values & wanted}
         if b['t']['building'] in ('industrial', 'warehouse'):
             b['kinds'].add('metal')
         if b['t']['building'] in ('garage', 'garages', 'parking'):
             b['kinds'].add('fuel')
+        known = CITY.get('known', {}).get(b['t'].get('addr:conscriptionnumber'))
+        if known:
+            b['kinds'] = {known}
+        # Whether it really is what it plays.
+        b['real'] = bool(known or any(values & wanted for wanted in KINDS.values())) and not b['protected']
 
     # ---- sites: a few buildings of each kind, spread out
-    river = unary_union([project(g).buffer(0) for _, _, g in data['water'] if project(g).area > 20000])
+    river = unary_union([g for g in shapes('water') if g.area > 20000] + shapes('streams'))
     def west(p):
         cut = river.intersection(LineString([(0, p.y), (WIDTH, p.y)]))
         return p.x < (cut.centroid.x if not cut.is_empty else 1700)
@@ -276,11 +302,44 @@ def main(source, target):
     def add(kind, p, name, building):
         sites.append({'kind': kind, 'p': p, 'name': name, 'b': building, 'door': door(p)}); taken.append(p)
 
+    def street(p):
+        name = edge_items[int(edge_tree.nearest(p))][1][4]
+        if name or 'name_within' not in CITY:
+            return name
+        named = [(edge_tree.geometries[k].distance(p), edge_items[k][1][4]) for k in edge_tree.query(p.buffer(CITY['name_within'])) if edge_items[k][1][4]]
+        return min(named)[1] if named else ''
+    def choose(among, same):
+        best, score = None, 0
+        for i in among:
+            c = buildings[i]['g'].centroid
+            if not far(c, 95) or not (60 < c.x < WIDTH - 60 and 60 < c.y < HEIGHT - 60):
+                continue
+            if Point(nodes[door(c)]).distance(c) > 90:
+                continue
+            # Farthest from its own kind, a little away from everything, and big enough to see.
+            s = min([c.distance(q) for q in same] + [900]) + 0.6 * min([c.distance(q) for q in taken] + [400]) \
+                + min(buildings[i]['g'].area, 2000) * 0.05
+            if not buildings[i]['kinds'] and buildings[i]['t']['building'] in WORK:
+                s += 300
+            if s > score:
+                best, score = i, s
+        return best
+
+    if 'stand_in' in CITY:
+        # The few whose use is known come first, however small and close together.
+        for i, b in enumerate(buildings):
+            c = b['g'].centroid
+            if b['real'] and far(c, 60) and Point(nodes[door(c)]).distance(c) <= 90:
+                add(min(b['kinds']), c, street(c), i)
+                print('real', sites[-1]['kind'], sites[-1]['name'], sorted(b['tags']))
+
     stations = {}
     for _, t, p in data['nodes']:
         if t.get('station') == 'subway' or t.get('railway') in ('station', 'subway_entrance', 'stop', 'halt'):
             if t.get('name') and (t.get('station') == 'subway' or t.get('railway') == 'station'):
                 stations.setdefault(t['name'], []).append(project(Point(p)))
+        if t.get('highway') == 'bus_stop' and t.get('name') in CITY.get('stops', {}):
+            stations.setdefault(CITY['stops'][t['name']], []).append(project(Point(p)))
     lines = []
     for line, names in CITY['metro'].items():
         order = []
@@ -301,25 +360,19 @@ def main(source, target):
         pool = [i for i, b in enumerate(buildings) if kind in b['kinds'] and not b['protected'] and b['g'].area >= 150]
         for side, count in ((True, round(quota * CITY['west_share'])), (False, quota - round(quota * CITY['west_share']))):
             mine = [i for i in pool if west(buildings[i]['g'].centroid) == side]
+            # Where a place has too few of a kind, ordinary buildings play the part, those people work in first.
+            spare = [i for i, b in enumerate(buildings) if 'stand_in' in CITY and i not in pool and not b['protected'] and not b['kinds']
+                     and b['g'].area >= CITY['stand_in'] and b['t']['building'] != 'apartments' and west(b['g'].centroid) == side]
             same = [s['p'] for s in sites if s['kind'] == kind]
-            for _ in range(count):
-                best, score = None, 0
-                for i in mine:
-                    c = buildings[i]['g'].centroid
-                    if not far(c, 95) or not (60 < c.x < WIDTH - 60 and 60 < c.y < HEIGHT - 60):
-                        continue
-                    if Point(nodes[door(c)]).distance(c) > 90:
-                        continue
-                    # Farthest from its own kind, a little away from everything, and big enough to see.
-                    s = min([c.distance(q) for q in same] + [900]) + 0.6 * min([c.distance(q) for q in taken] + [400]) \
-                        + min(buildings[i]['g'].area, 2000) * 0.05
-                    if s > score:
-                        best, score = i, s
+            have = sum(1 for p in same if west(p) == side)
+            for _ in range(count - have):
+                best = choose(mine, same)
+                if best is None:
+                    best = choose(spare, same)
                 if best is None:
                     print('short of', kind, 'west' if side else 'east'); break
                 c = buildings[best]['g'].centroid
-                street = edge_items[int(edge_tree.nearest(c))][1][4]
-                add(kind, c, street, best); same.append(c)
+                add(kind, c, street(c), best); same.append(c)
     # Two sites must not share a door.
     used = {}
     for i, s in enumerate(sites):
@@ -335,16 +388,19 @@ def main(source, target):
         near = int(site_tree.nearest(c))
         own = next((k for k, s in enumerate(sites) if s['b'] == i), None)
         group = own if own is not None else near if c.distance(sites[near]['p']) < 105 and not b['protected'] else -1
-        levels = b['levels'] or (1 if b['t']['building'] in ('garage', 'garages', 'shed') else 5 if b['g'].area > 180 else 3)
+        large, small = CITY.get('storeys', (5, 3))
+        levels = b['levels'] or CITY.get('levels', {}).get(b['t']['building']) \
+            or (1 if b['t']['building'] in ('garage', 'garages', 'shed') else large if b['g'].area > 180 else small)
         r = ring(b['g'].exterior.coords, 1.4)
         if r:
             out_buildings.append([round(min(levels, 20) * 3.3), group, 1 if own is not None else 2 if b['protected'] else 0] + r)
 
     # ---- water, parks, rail for looks
     def areas(kind, smallest, tolerance):
-        shapes = unary_union([p for _, _, g in data[kind] for p in [project(g).buffer(0).intersection(AREA)] if p.area > smallest])
+        found = shapes(kind) + (shapes('streams') if kind == 'water' else [])
+        whole = unary_union([p for g in found for p in [g.intersection(AREA)] if p.area > smallest])
         out = []
-        for p in polys(shapes):
+        for p in polys(whole):
             outer = ring(p.exterior.coords, tolerance)
             holes = [ring(h.coords, tolerance) for h in p.interiors if Polygon(h).area > smallest]
             if outer:
@@ -362,6 +418,11 @@ def main(source, target):
             if name in CITY['landmarks']:
                 c = b['g'].centroid
                 labels.append([CITY['landmarks'].pop(name), round(c.x), round(c.y)])
+    for _, t, p in data['nodes']:
+        for key, value, name in CITY.get('marks', ()):
+            q = project(Point(p))
+            if t.get(key) == value and AREA.contains(q):
+                labels.append([name, round(q.x), round(q.y)])
     print('landmarks not found', list(CITY['landmarks']))
 
     out = {
@@ -383,4 +444,4 @@ def main(source, target):
     print(collections.Counter(s['kind'] for s in sites))
 
 
-main(sys.argv[1], sys.argv[2])
+main(sys.argv[2], sys.argv[3])

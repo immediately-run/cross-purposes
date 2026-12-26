@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { BALANCE } from '../data/balance.ts';
+import type { Words } from '../data/places.ts';
 import { UNIT, unitsText } from '../lib/describe.ts';
 import { healthOf, truckSpace } from '../lib/teams.ts';
 import { faceOf } from '../render/overlay.ts';
@@ -15,6 +16,7 @@ interface Props {
   own: OwnTeam;
   canSplit: boolean;
   others: number;
+  words: Words;
   van?: string;
   onTransport: () => void;
   onMove: () => void;
@@ -24,7 +26,7 @@ interface Props {
 }
 
 /** What the selected team can be told besides where to go. */
-export default function TeamPanel({ team, own, canSplit, others, van, send, onJoin, onTransport, onMove, onClose }: Props) {
+export default function TeamPanel({ team, own, canSplit, others, words, van, send, onJoin, onTransport, onMove, onClose }: Props) {
   const [splitting, setSplitting] = useState(false);
   const [picked, setPicked] = useState<number[]>([]);
   const quiet = own.stance === 'quiet';
@@ -69,7 +71,7 @@ export default function TeamPanel({ team, own, canSplit, others, van, send, onJo
   const pickup = order?.t === 'join' && order.pickup;
   const riding = team.ride === 1 || team.ride === 2;
   const armed = team.kinds.some((kind) => BALANCE.units[kind].dps > 0);
-  const status = team.ride === 3 ? 'On the metro' :
+  const status = team.ride === 3 ? `On the ${words.ride}` :
     team.ride === 1 ? `Waiting for ${van ?? 'a van'}` :
     team.ride === 2 ? `Aboard ${van ?? 'a van'}` :
     pickup ? 'Picking up a team' :
@@ -83,7 +85,7 @@ export default function TeamPanel({ team, own, canSplit, others, van, send, onJo
   const hint = pickup ? 'Tap where to drive after pickup.' :
     seats && passengers.length && !canSplit ? 'Join two other teams to free a slot for unloading.' :
     riding ? (order ? 'Riders get out on arrival.' : 'Tap a destination. Riders get out on arrival.') :
-    team.ride === 3 ? 'Wait for the next station to board a vehicle.' :
+    team.ride === 3 ? `Wait for the next ${words.stop} to board a vehicle.` :
     seats && passengers.length ? 'Unload to give the riders separate orders.' :
     seats ? 'Load a team or tap where to drive.' :
     face === 'head' ? 'Keep your Head safe. Lose it and you’re out.' :

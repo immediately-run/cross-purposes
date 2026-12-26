@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { BALANCE } from '../data/balance.ts';
 import { blocked, FACILITIES, makerKind, makersOf, placesFor, priceAt, type Convertible } from '../lib/build.ts';
+import { say } from '../data/places.ts';
 import { FACILITY, LINK, SITE, siteName, UNIT } from '../lib/describe.ts';
 import type { City } from '../sim/city.ts';
 import { canPay } from '../sim/sim.ts';
@@ -120,7 +121,7 @@ export default function BuildSheet({ view, city, tab, onTab, send, onKind, onFac
                   </b>
                   <small>{FACILITY[f].about}</small>
                   <Cost cost={place === undefined ? BALANCE.convert[f].cost : priceAt(city, place, f)} have={view.goods} />
-                  <em>{place === undefined ? 'Take a building first' : `Half price: ${BALANCE.convert[f].cheapIn.map((k) => SITE[k].name.toLowerCase()).join(', ')}`}</em>
+                  <em>{place === undefined ? 'Take a building first' : `Half price: ${BALANCE.convert[f].cheapIn.map((k) => say(city.words, SITE[k].name.toLowerCase())).join(', ')}`}</em>
                 </button>
               );
             })}
@@ -148,7 +149,7 @@ export default function BuildSheet({ view, city, tab, onTab, send, onKind, onFac
               <button key={kind} type="button" className="card" onClick={() => onKind(kind)}>
                 <Icon name={kind} size={26} />
                 <b>{LINK[kind].name}</b>
-                <small>{LINK[kind].about}</small>
+                <small>{say(city.words, LINK[kind].about)}</small>
                 <em>
                   {BALANCE.links[kind].metal} metal{kind === 'block' ? '' : ' per 100 m'}
                 </em>

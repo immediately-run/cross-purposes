@@ -7,6 +7,24 @@ everything else.
 **What this cannot show:** whether people find the game fair or fun. Bots play by fixed rules, and people
 will find plans that they do not.
 
+## Bátorove Kosihy
+
+Measured on 2026-12-26 with the numbers that were fitted in Budapest; nothing was fitted here.
+`PLACE=batorove-kosihy node tools/balance/gates.ts fair 432 410000000`: 432 matches of four.
+
+| Gate | Wanted | Measured | |
+|---|---|---|---|
+| **B-1** Missions | each 22–28% | extraction 34.7, heist 17.7, data 32.3, haul 21.9, relocation 19.8, lifeline 23.6 (± 5.0) | **fail** |
+| **B-2** Starts | each 22–28% | 25.0, 22.2, 25.5, 27.3 (± 4.1) | pass |
+| **B-8** Leader at 10:00 | 40–60% | 45.8% (± 4.7) | pass |
+| **B-9** Length | median 20–24 min, 80% within 15–30, under 10% by the clock | 21.7 min, 68.1%, 16.0% | **fail** |
+| **B-10** Ended by elimination | under 20% | 1.4% | pass |
+
+Extraction and data theft are too easy here and heist and relocation too hard. `effort` has one value per mission for
+both places, so repairing this without upsetting Budapest needs a value per place. Styles, units and links were not measured here.
+
+Matches in Budapest are unchanged: six matches played before and after the second map was added ended in identical worlds.
+
 ## Transport and selection check, 2026-12-26
 
 `npm run balance` (180 matches): median 21.4 minutes; 87% mission wins, 13% decided by
@@ -141,4 +159,4 @@ node tools/balance/gates.ts fights
 ```
 
 The third number is the first seed. Use seeds that no fitting or rule change has seen: everything up to
-400,000,000 counts as used.
+410,001,000 counts as used.

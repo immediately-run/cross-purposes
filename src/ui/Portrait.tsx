@@ -2,7 +2,7 @@ import { ICONS } from '../data/icons.ts';
 import { colorOf } from '../render/palette.ts';
 import type { Facility, SiteKind, UnitKind } from '../sim/types.ts';
 
-type Subject = UnitKind | SiteKind | Facility;
+type Subject = UnitKind | SiteKind | Facility | 'bus';
 
 /** Cut-paper portraits. The same dusk skyline, key light and player colour tie the set together. */
 export default function Portrait({ kind, owner }: { kind: Subject; owner: number }) {

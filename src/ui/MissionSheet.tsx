@@ -1,3 +1,4 @@
+import { say } from '../data/places.ts';
 import { MISSION, siteName, type Step } from '../lib/describe.ts';
 import type { City } from '../sim/city.ts';
 import type { Command } from '../sim/types.ts';
@@ -26,7 +27,7 @@ export default function MissionSheet({ view, city, step, first, send, onShow, on
         <Icon name={m.kind} size={34} />
         <div>
           <h2>{name}.</h2>
-          <p>{brief}</p>
+          <p>{say(city.words, brief)}</p>
         </div>
         {!first && (
           <button type="button" className="close" aria-label="Close" onClick={onClose}>
@@ -38,7 +39,7 @@ export default function MissionSheet({ view, city, step, first, send, onShow, on
         {steps.map((text, i) => (
           <li key={text} className={i < m.stage ? 'done' : i === m.stage ? 'now' : ''}>
             {i < m.stage ? <Icon name="check" size={18} /> : <b>{i + 1}</b>}
-            {text}
+            {say(city.words, text)}
           </li>
         ))}
       </ol>
