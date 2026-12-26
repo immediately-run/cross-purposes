@@ -232,6 +232,26 @@ export function advance(sim: Sim, m: Mover, travel: Travel, speed: number): bool
   return m.edge < 0 && m.path.length === 0;
 }
 
+/**
+ * The stations a team is riding between, or will on the way it has picked. Empty when it goes by street all the
+ * way, null while it has yet to pick one: whoever gets an order in the middle of a street walks to its end first.
+ */
+export function rideOf(sim: Sim, t: Team): number[] | null {
+  const { siteAt } = sim.city;
+  let at = ahead(sim, t);
+  if (t.edge >= 0 && edgeOf(sim, t.edge).metro) return [siteAt[t.node], siteAt[at]];
+  if (t.van >= 0 || travelOf(t) !== 'foot') return [];
+  const [order] = t.orders;
+  if (order && 'node' in order && t.path.length === 0 && at !== order.node) return null;
+  for (const id of t.path) {
+    const e = edgeOf(sim, id);
+    const next = e.a === at ? e.b : e.a;
+    if (e.metro) return [siteAt[at], siteAt[next]];
+    at = next;
+  }
+  return [];
+}
+
 /** Where the path ends. */
 function destination(sim: Sim, m: Mover): number {
   let at = m.node;

@@ -48,7 +48,7 @@ export interface Drawing {
   marks: Mark[];
   /** A place to point at with an arrow. */
   point: { x: number; y: number } | null;
-  lines: { orders: number[]; routes: Array<{ points: number[]; mission: boolean; strong: boolean }>; links: Array<{ kind: LinkKind; owner: number; points: number[] }> };
+  lines: { orders: Array<{ points: number[]; ride: number[] | null }>; routes: Array<{ points: number[]; mission: boolean; strong: boolean }>; links: Array<{ kind: LinkKind; owner: number; points: number[] }> };
 }
 
 const paths = new Map<IconName, Path2D>();
@@ -140,15 +140,23 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
       ctx.setLineDash([]);
     } else drawLink(ctx, trace, d.plan.kind, d.plan.points, '#ffffff', Math.max(cam.zoom, 0.6), X, Y);
   }
-  if (d.lines.orders.length > 2) {
-    trace(d.lines.orders);
-    ctx.strokeStyle = 'rgba(255,255,255,.85)';
-    ctx.lineWidth = 2.5;
-    ctx.setLineDash([9, 7]);
-    ctx.lineDashOffset = -(now / 40) % 16;
-    ctx.stroke();
-    ctx.setLineDash([]);
-    const end = d.lines.orders.slice(-2);
+  if (d.lines.orders.length > 0) {
+    for (const { points, ride } of d.lines.orders) {
+      trace(points);
+      if (ride) {
+        // A ride is a line on a metro map: solid, whatever stands above it.
+        ctx.strokeStyle = '#0e0f17';
+        ctx.lineWidth = 8;
+        ctx.stroke();
+      }
+      ctx.strokeStyle = ride ? '#ffffff' : 'rgba(255,255,255,.85)';
+      ctx.lineWidth = ride ? 4 : 2.5;
+      ctx.setLineDash(ride ? [] : [9, 7]);
+      ctx.lineDashOffset = -(now / 40) % 16;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    const end = d.lines.orders[d.lines.orders.length - 1].points.slice(-2);
     ctx.beginPath();
     ctx.arc(X(end[0]), Y(end[0], end[1]), 5, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';

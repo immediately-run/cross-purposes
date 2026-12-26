@@ -25,7 +25,7 @@ bridges, banks and fuel stations. The first to finish wins.
 | Use a building | With no team selected, tap it |
 | Make a unit, a building, a road | **Build**: it finds the right place or leads you there |
 | Don't know what to do | **Show me** or **Do it for me** in the line of advice |
-| Move people fast | They take the metro or the bus by themselves; for a van, select the team and tap *Van* |
+| Move people fast | They take the metro or the bus by themselves, drawn as a solid line; for a van, select the team and tap *Ride* |
 | Find out a rival's mission | The eye next to the small map: get an agent close to their Head |
 | Order a van or crew | Tap it, then a place. Otherwise they find their own work |
 | Point something out to everybody | With no team selected, hold |

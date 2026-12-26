@@ -314,7 +314,8 @@ arrived late. It was dropped after the owner played it: nobody could tell what i
   limit. A truck carrying the heist object cannot pick up a team. Passengers fight and work at sites
   as part of the team. **Unload** splits the people off together and requires a free team slot.
 - A team has one of two **stances**: *Engage*, or *Quiet*, which only shoots back.
-- A team can have a chain of up to four orders, drawn as a line on the map.
+- A team can have a chain of up to four orders, drawn as a line on the map: dashed along the streets it will
+  take, solid from station to station where it will ride (R-44). The panel names the two stations.
 
 ---
 

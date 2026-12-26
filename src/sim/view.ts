@@ -3,7 +3,7 @@
 import { vanLimit } from './commands.ts';
 import { levelOf, placesOf, type Level } from './intel.ts';
 import { hotSite } from './missions.ts';
-import { teamSpeed } from './network.ts';
+import { rideOf, teamSpeed } from './network.ts';
 import { calmFor, commandLimit, commandUsed, underground, type Sim } from './sim.ts';
 import { NEUTRAL, type Facility, type Goods, type Job, type LinkKind, type Mission, type MissionKind, type Order, type PoolUnit, type Production, type Route, type Stance, type TeamUnit } from './types.ts';
 
@@ -89,6 +89,8 @@ export interface OwnTeam {
   stance: Stance;
   orders: Order[];
   work: number;
+  /** The two stations it rides between on its way, now or later. Empty: none. Null: it has yet to pick a way. */
+  metro: number[] | null;
 }
 
 export interface View {
@@ -150,7 +152,7 @@ export function viewFor(sim: Sim, me: number): View {
       led: t.led, ride: underground(sim, t) ? 3 : t.aboard ? 2 : t.van >= 0 ? 1 : 0,
     })),
     own: world.teams.filter((t) => t.owner === me).map((t) => ({
-      id: t.id, speed: teamSpeed(sim, t), stance: t.stance, orders: t.orders, work: Math.round(t.work),
+      id: t.id, speed: teamSpeed(sim, t), stance: t.stance, orders: t.orders, work: Math.round(t.work), metro: rideOf(sim, t),
     })),
     workers: world.workers.filter((w) => watching || sees.workers.has(w.id)).map((w) => ({
       id: w.id, owner: w.owner, x: Math.round(w.x), y: Math.round(w.y), kind: w.kind, load: w.load > 0 ? 1 : 0,

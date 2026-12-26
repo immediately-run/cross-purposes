@@ -3,7 +3,7 @@
 import { BALANCE } from '../data/balance.ts';
 import type { City, Edge } from '../sim/city.ts';
 import { planLink, type LinkPlan } from '../sim/commands.ts';
-import { findWay } from '../sim/network.ts';
+import { findWay, type Travel } from '../sim/network.ts';
 import { createSim, edgeOf, type Sim } from '../sim/sim.ts';
 import type { Link, LinkKind, Refusal, World } from '../sim/types.ts';
 import type { View } from '../sim/view.ts';
@@ -27,11 +27,31 @@ export function shadowOf(city: City, view: View): Sim {
 export const plan = (city: City, view: View, kind: LinkKind, a: number, b: number): LinkPlan | Refusal =>
   planLink(shadowOf(city, view), view.me, kind, a, b);
 
-/** The line along streets between two junctions, for showing where something goes. */
-export function lineBetween(sim: Sim, me: number, a: number, b: number): number[] {
-  const way = findWay(sim, a, b, me, 'van', 20);
-  return way ? lineOf(way.edges.map((id) => edgeOf(sim, id)), a) : [];
+/** A stretch of the line that shows where a team goes: by street, or from one station to another. */
+export interface Leg {
+  points: number[];
+  /** The two stations of a ride. */
+  ride: number[] | null;
 }
+
+/** The line between two junctions for somebody who travels like this, with each ride apart. */
+export function legsBetween(sim: Sim, me: number, a: number, b: number, travel: Travel, speed: number): Leg[] {
+  const legs: Leg[] = [];
+  let at = a;
+  for (const id of findWay(sim, a, b, me, travel, speed)?.edges ?? []) {
+    const e = edgeOf(sim, id);
+    const next = e.a === at ? e.b : e.a;
+    const points = lineOf([e], at);
+    const last = legs[legs.length - 1];
+    if (last && !last.ride && !e.metro) last.points.push(...points);
+    else legs.push({ points, ride: e.metro ? [at, next].map((n) => sim.city.siteAt[n]) : null });
+    at = next;
+  }
+  return legs;
+}
+
+/** The line along streets between two junctions, for showing where goods go. */
+export const lineBetween = (sim: Sim, me: number, a: number, b: number): number[] => legsBetween(sim, me, a, b, 'van', 20)[0]?.points ?? [];
 
 export function lineOf(edges: Edge[], from: number): number[] {
   const out: number[] = [];
