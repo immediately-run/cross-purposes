@@ -9,12 +9,12 @@ import { step } from '../../src/sim/step.ts';
 import type { MissionKind } from '../../src/sim/types.ts';
 import { viewFor } from '../../src/sim/view.ts';
 import { BALANCE } from '../../src/data/balance.ts';
-import { budapest, dice } from './play.ts';
+import { dice, here } from './play.ts';
 
 /** The match for learning, exactly as the game opens it. */
 {
   const minutes = [1, 2, 3, 4, 5, 6, 7, 8].map((seed) => {
-    const table = Table.open(budapest(), [{ id: 'x', name: 'x' }], 2, 'easy', seed * 1001, true);
+    const table = Table.open(here(), [{ id: 'x', name: 'x' }], 2, 'easy', seed * 1001, true);
     const { sim } = table;
     while (!sim.world.over) {
       table.advance(1);
@@ -33,7 +33,7 @@ for (const kind of kinds) {
   const stuck: Record<string, number> = {};
   const refused: Record<string, number> = {};
   for (let i = 0; i < matches; i++) {
-    const sim = deal(budapest(), BALANCE, 4_000_000 + i, ['a', 'b'], [kind, kind === 'relocation' ? 'haul' : 'relocation']);
+    const sim = deal(here(), BALANCE, 4_000_000 + i, ['a', 'b'], [kind, kind === 'relocation' ? 'haul' : 'relocation']);
     const roll = dice(i + 5), bot = createBot('turtle', pace);
     while (!sim.world.over) {
       step(sim);

@@ -2,6 +2,7 @@
 import fs from 'node:fs';
 import { createBot, decide, type Ban, type Bot, type Style } from '../../src/bots/bot.ts';
 import { BALANCE, type Balance } from '../../src/data/balance.ts';
+import { PLACES, type PlaceId } from '../../src/data/places.ts';
 import { createCity, type City } from '../../src/sim/city.ts';
 import { command } from '../../src/sim/commands.ts';
 import { deal } from '../../src/sim/dealer.ts';
@@ -10,9 +11,15 @@ import { step } from '../../src/sim/step.ts';
 import type { MissionKind } from '../../src/sim/types.ts';
 import { viewFor } from '../../src/sim/view.ts';
 
-let city: City | null = null;
-export const budapest = (): City =>
-  (city ??= createCity(JSON.parse(fs.readFileSync(new URL('../../src/data/budapest.json', import.meta.url), 'utf8'))));
+const cities = new Map<PlaceId, City>();
+export function cityOf(id: PlaceId): City {
+  let city = cities.get(id);
+  if (!city) cities.set(id, (city = createCity(JSON.parse(fs.readFileSync(new URL(`../../src/data/${id}.json`, import.meta.url), 'utf8')), PLACES[id].words)));
+  return city;
+}
+
+/** Where the matches of this run are played: `PLACE=batorove-kosihy node tools/balance/stages.ts`. */
+export const here = (): City => cityOf((process.env.PLACE ?? 'budapest') as PlaceId);
 
 export interface Seat {
   style: Style;
@@ -44,7 +51,7 @@ export function dice(seed: number): () => number {
 
 export function play(seed: number, seats: Seat[], options: { missions?: MissionKind[]; bal?: Balance; watch?: (sim: Sim) => void } = {}): Outcome {
   const bal = options.bal ?? BALANCE;
-  const sim = deal(budapest(), bal, seed, seats.map((s) => s.style), options.missions);
+  const sim = deal(here(), bal, seed, seats.map((s) => s.style), options.missions);
   const roll = dice(seed * 7919 + 13);
   const bots: Bot[] = seats.map((s) => createBot(s.style, s.pace ?? 15, s.ban));
   let early: number[] = [];

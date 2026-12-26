@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { budapest, budapestHills } from '../data/city.ts';
+import { cityOf, hillsOf } from '../data/city.ts';
 import { TEAM_LIMIT } from '../data/balance.ts';
 import { HELP } from '../data/help.ts';
+import { say } from '../data/places.ts';
 import { advise } from '../lib/advice.ts';
 import { placesFor, priceAt, takeFor, type Convertible } from '../lib/build.ts';
 import { describe, FACILITY, LINK, nextStep, siteName, thePlace, type News } from '../lib/describe.ts';
@@ -58,7 +59,8 @@ type Sheet = 'mission' | 'rivals' | 'build' | 'menu' | 'help' | 'site';
 const NEWS_MS = 5200;
 
 export default function Play({ session, ui, view, muted, onMuted, onLeave }: Props) {
-  const city = budapest();
+  const { place } = ui.settings;
+  const city = cityOf(place);
   const ground = useRef<HTMLCanvasElement>(null);
   const over = useRef<HTMLCanvasElement>(null);
   const top = useRef<HTMLDivElement>(null);
@@ -108,7 +110,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
 
   // ---- the map itself
   useEffect(() => {
-    const s = new Stage(ground.current!, over.current!, city, budapestHills());
+    const s = new Stage(ground.current!, over.current!, city, hillsOf(place));
     stage.current = s;
     setBroken(!s.works);
     const v = session.getView()!;
@@ -118,7 +120,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
       stage.current = null;
       s.dispose();
     };
-  }, [city, session]);
+  }, [city, place, session]);
 
   const lookAt = useCallback(
     (id: number) => stage.current?.look(city.sites[id].x, city.sites[id].y, Math.max(stage.current.cam.zoom, ZOOM.district)),
@@ -455,7 +457,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
   return (
     <main className="play">
       <canvas ref={ground} aria-hidden="true" />
-      <canvas ref={over} className="over" role="img" aria-label="Map of Budapest" />
+      <canvas ref={over} className="over" role="img" aria-label={`Map of ${city.file.name}`} />
       {broken && <p className="broken">This browser cannot draw the city. The game needs WebGL 2.</p>}
 
       <div className="top-area">
@@ -528,7 +530,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
                 <Icon name="close" />
               </button>
             </header>
-            <HelpList />
+            <HelpList words={city.words} />
           </section>
         )}
 
@@ -548,7 +550,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
                 {mode.t === 'move' && (chosen ? 'Tap a building to enter it, or a rival to pursue it.' : 'Tap a street or building to drive there.')}
                 {mode.t === 'collect' && (sources.length ? 'Tap a ringed site. Auto lets the van serve other sites again.' : 'Take a bank, market, fuel station or metal works first.')}
                 {(mode.t === 'ride' || mode.t === 'load') && (rides.length ? 'Pick below or on the map, then tap where to go.' : mode.t === 'ride' ? 'Build a van at headquarters or a truck at a garage.' : 'You need a team on foot.')}
-                {mode.t === 'link' && (mode.from < 0 ? LINK[mode.kind].start : mode.to < 0 ? LINK[mode.kind].end : typeof preview === 'string' ? `${{ path: 'No way through there', length: `Too long: ${LINK[mode.kind].name.toLowerCase()}s have a limit`, busy: 'There is one already', place: mode.kind === 'track' ? 'Both ends must be buildings of yours' : mode.kind === 'pontoon' ? 'It has to cross the river' : 'Not there' }[preview as string] ?? 'Not there'}.` : preview ? `${Math.round(preview.link.length)} m, ${preview.metal} metal, about ${Math.round(preview.seconds)} s` : '')}
+                {mode.t === 'link' && (mode.from < 0 ? say(city.words, LINK[mode.kind].start) : mode.to < 0 ? say(city.words, LINK[mode.kind].end) : typeof preview === 'string' ? `${{ path: 'No way through there', length: `Too long: ${LINK[mode.kind].name.toLowerCase()}s have a limit`, busy: 'There is one already', place: mode.kind === 'track' ? 'Both ends must be buildings of yours' : mode.kind === 'pontoon' ? `It has to cross the ${city.words.water}` : 'Not there' }[preview as string] ?? 'Not there'}.` : preview ? `${Math.round(preview.link.length)} m, ${preview.metal} metal, about ${Math.round(preview.seconds)} s` : '')}
                 {mode.t === 'depot' && 'Tap your headquarters or a depot.'}
                 {mode.t === 'join' && 'Tap it below or on the map.'}
                 {mode.t === 'convert' && (mode.site in view.sites && city.sites[mode.site].kind in view.goods ? `It will no longer give ${city.sites[mode.site].kind}. ` : '')}
@@ -603,7 +605,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
           </section>
         )}
         {!sheet && !mode && chosen && own && (
-          <TeamPanel key={chosen.id} team={chosen} own={own} canSplit={mine.length < TEAM_LIMIT} others={mine.length - 1}
+          <TeamPanel key={chosen.id} team={chosen} own={own} canSplit={mine.length < TEAM_LIMIT} others={mine.length - 1} words={city.words}
             van={vehicle && workerName(view, vehicle)} send={send} onJoin={() => setMode({ t: 'join', team })}
             onMove={() => setMode({ t: 'move' })} onClose={() => select(undefined)}
             onTransport={() => setMode({ t: chosen.kinds.includes('truck') ? 'load' : 'ride' })} />

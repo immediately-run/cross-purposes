@@ -1,12 +1,12 @@
-import fs from 'node:fs';
 import { BALANCE } from '../src/data/balance.ts';
-import { createCity, type City } from '../src/sim/city.ts';
+import type { City } from '../src/sim/city.ts';
 import { deal } from '../src/sim/dealer.ts';
 import type { Sim } from '../src/sim/sim.ts';
 import { step } from '../src/sim/step.ts';
 import type { MissionKind, Team } from '../src/sim/types.ts';
+import { cityOf } from '../tools/balance/play.ts';
 
-export const city: City = createCity(JSON.parse(fs.readFileSync(new URL('../src/data/budapest.json', import.meta.url), 'utf8')));
+export const city: City = cityOf('budapest');
 
 export const match = (seed = 1, missions: MissionKind[] = ['haul', 'data'], players = 2): Sim =>
   deal(city, BALANCE, seed, Array.from({ length: players }, (_, i) => `P${i}`), missions);

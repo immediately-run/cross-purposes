@@ -1,3 +1,4 @@
+import { PLACES } from '../data/places.ts';
 import { colorOf } from '../render/palette.ts';
 import { MAX_PLAYERS } from '../net/hostSession.ts';
 import type { Session, SessionUi } from '../net/session.ts';
@@ -22,6 +23,7 @@ interface Props {
 export default function Lobby({ session, ui, url, onLeave }: Props) {
   const people = ui.players.filter((p) => p.online);
   const { seats, level } = ui.settings;
+  const place = PLACES[ui.settings.place];
   const table = Math.max(seats, people.length, 2);
   const bots = table - people.length;
 
@@ -30,7 +32,7 @@ export default function Lobby({ session, ui, url, onLeave }: Props) {
       <header>
         <h1>
           {ui.solo ? 'You against ' : 'Who gets '}
-          <span className="grad-text">{ui.solo ? 'the city.' : 'Budapest?'}</span>
+          <span className="grad-text">{ui.solo ? `the ${place.words.place}.` : `${place.name}?`}</span>
         </h1>
       </header>
       {!ui.solo && <Invite url={url} />}
@@ -50,6 +52,16 @@ export default function Lobby({ session, ui, url, onLeave }: Props) {
       </section>
       {ui.isHost && (
         <>
+          <div className="field">
+            <span className="label" id="place-label">Place</span>
+            <div className="segments" role="group" aria-labelledby="place-label">
+              {Object.values(PLACES).map(({ id, name }) => (
+                <button key={id} type="button" aria-pressed={place.id === id} onClick={() => session.setSettings({ place: id })}>
+                  {name}
+                </button>
+              ))}
+            </div>
+          </div>
           <div className="field">
             <span className="label" id="seats-label">Players</span>
             <div className="segments" role="group" aria-labelledby="seats-label">
@@ -76,7 +88,7 @@ export default function Lobby({ session, ui, url, onLeave }: Props) {
       )}
       <details className="rules">
         <summary>How to play</summary>
-        <HelpList />
+        <HelpList words={place.words} />
       </details>
       <footer>
         {ui.isHost ? (

@@ -1,9 +1,10 @@
+import type { PlaceId } from '../data/places.ts';
 import type { Command, GameEvent, TeamUnit } from '../sim/types.ts';
 import type { SiteView, TeamView, View, WorkerView } from '../sim/view.ts';
 import type { Level } from './table.ts';
 
 /** Bump when a message changes shape: phones on different versions say so instead of misreading. */
-export const VERSION = 3;
+export const VERSION = 4;
 
 export interface LobbyPlayer {
   id: string;
@@ -22,6 +23,7 @@ export interface Settings {
   /** Players at the table, bots included. */
   seats: number;
   level: Level;
+  place: PlaceId;
 }
 
 export type TeamRow = [id: number, owner: number, x: number, y: number, inside: number, flags: number, kinds: string, ...health: number[]];

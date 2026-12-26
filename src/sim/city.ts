@@ -1,5 +1,6 @@
 // The city as the rules see it: junctions, streets, sites and walls. Built once from the map file
 // and never changed; what players build lives in the world.
+import { PLACES, type Words } from '../data/places.ts';
 import type { SiteKind } from './types.ts';
 
 export interface MapFile {
@@ -46,6 +47,7 @@ export interface SiteDef {
 
 export interface City {
   file: MapFile;
+  words: Words;
   width: number;
   height: number;
   nodes: Array<{ x: number; y: number }>;
@@ -86,7 +88,7 @@ export function measure(points: number[]): number[] {
   return marks;
 }
 
-export function createCity(file: MapFile): City {
+export function createCity(file: MapFile, words: Words = PLACES.budapest.words): City {
   const nodes: City['nodes'] = [];
   for (let i = 0; i < file.nodes.length; i += 2) nodes.push({ x: file.nodes[i], y: file.nodes[i + 1] });
   const edges: Edge[] = [];
@@ -150,7 +152,7 @@ export function createCity(file: MapFile): City {
   for (const b of file.buildings) fillWalls(unpack(b, 3), walls, cols);
 
   return {
-    file, width: file.width, height: file.height, nodes, edges, around, sites, siteAt, toStation,
+    file, words, width: file.width, height: file.height, nodes, edges, around, sites, siteAt, toStation,
     bridgeNodes: bridgeNodes.map((s) => [...s]), bridgeAt, bank, walls, cols,
   };
 }

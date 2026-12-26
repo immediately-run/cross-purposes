@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { budapest, budapestHills } from '../data/city.ts';
+import { cityOf, hillsOf } from '../data/city.ts';
 import { createCamera, keepInside } from '../render/camera.ts';
 import { createScene } from '../render/scene.ts';
 
@@ -8,8 +8,8 @@ export default function Backdrop() {
   const canvas = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
     const el = canvas.current!;
-    const city = budapest();
-    const scene = createScene(el, city, budapestHills());
+    const city = cityOf('budapest');
+    const scene = createScene(el, city, hillsOf('budapest'));
     if (!scene) return;
     const cam = { ...createCamera(city), x: 2300, y: 1500, zoom: 0.42 };
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;

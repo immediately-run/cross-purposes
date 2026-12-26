@@ -1,6 +1,6 @@
 # Cross Purposes
 
-A realtime strategy game on the real streets of Budapest, for phones. Two to four players share one
+A realtime strategy game on the real streets of Budapest or of Bátorove Kosihy, a village in Slovakia, for phones. Two to four players share one
 city, and each has a different secret mission in it: get somebody out, steal an object, copy data,
 supply a buyer, move the headquarters, or build a rail line and run it. Everybody needs the same
 bridges, banks and fuel stations. The first to finish wins.
@@ -8,12 +8,12 @@ bridges, banks and fuel stations. The first to finish wins.
 **Play it on immediately.run:**
 `https://immediately.run/present/github/immediately-run/cross-purposes/main/`
 
-![The part of Budapest that the game takes place in](docs/budapest-area.png)
+![The part of Budapest that one of the two maps shows](docs/budapest-area.png)
 
 ## How to play
 
 - **Learn to play** walks you through a first match, one thing at a time.
-- **Play against bots** starts on your own. The match waits while you are in the menu.
+- **Play against bots** starts on your own. Choose the place, Budapest or Bátorove Kosihy, before you start. The match waits while you are in the menu.
 - **Invite friends** shows a QR code and a link. No account, nothing to install. Bots fill empty seats.
 
 | | |
@@ -25,7 +25,7 @@ bridges, banks and fuel stations. The first to finish wins.
 | Use a building | With no team selected, tap it |
 | Make a unit, a building, a road | **Build**: it finds the right place or leads you there |
 | Don't know what to do | **Show me** or **Do it for me** in the line of advice |
-| Move people fast | They take the metro by themselves; for a van, select the team and tap *Van* |
+| Move people fast | They take the metro or the bus by themselves; for a van, select the team and tap *Van* |
 | Find out a rival's mission | The eye next to the small map: get an agent close to their Head |
 | Order a van or crew | Tap it, then a place. Otherwise they find their own work |
 | Point something out to everybody | With no team selected, hold |
@@ -65,13 +65,15 @@ npm test
 npm run build
 npm run lint
 npm run balance  # how the missions and styles do, in about a minute
+PLACE=batorove-kosihy npm run balance  # the same in the village
 ```
 
 ## Licences
 
-The code is under the [MIT licence](LICENSE). The map, `src/data/budapest.json`, is made from
-[OpenStreetMap](https://www.openstreetmap.org/copyright) and is under the
-[Open Database License](src/data/LICENSE-ODbL.md). The hills, `src/data/budapest-hills.json`, are
+The code is under the [MIT licence](LICENSE). The maps, `src/data/budapest.json` and
+`src/data/batorove-kosihy.json`, are made from
+[OpenStreetMap](https://www.openstreetmap.org/copyright) and are under the
+[Open Database License](src/data/LICENSE-ODbL.md). The hills, `src/data/*-hills.json`, are
 made from [Terrain Tiles](https://registry.opendata.aws/terrain-tiles/): Europe terrain data produced using
 Copernicus data and information funded by the European Union - EU-DEM layers; global GMTED2010 and SRTM terrain
 data courtesy of the U.S. Geological Survey. See [LICENSE-hills.md](src/data/LICENSE-hills.md).

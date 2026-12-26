@@ -3,7 +3,7 @@ import type { Facility, LinkKind, MissionKind, SiteKind, UnitKind } from '../sim
 
 export type IconName = SiteKind | Facility | UnitKind | LinkKind | MissionKind
   | 'stop' | 'quiet' | 'engage' | 'split' | 'merge' | 'build' | 'close' | 'undo' | 'more' | 'cut' | 'repair' | 'route'
-  | 'target' | 'sound' | 'mute' | 'help' | 'person' | 'object' | 'check' | 'layers' | 'command' | 'eye';
+  | 'target' | 'sound' | 'mute' | 'help' | 'person' | 'object' | 'check' | 'layers' | 'command' | 'eye' | 'bus';
 
 export const ICONS: Record<IconName, string> = {
   money: 'M3 9l9-6 9 6M4 9h16M6 10v8M10 10v8M14 10v8M18 10v8M3 20h18',
@@ -16,6 +16,7 @@ export const ICONS: Record<IconName, string> = {
   gov: 'M5 21v-8h14v8M3 21h18M6 13a6 6 0 0 1 12 0M12 7V3l3 1.500-3 1.500M9 16v5M12 16v5M15 16v5',
   hotel: 'M3 19v-13M3 16h18v3M21 16v-3a3 3 0 0 0-3-3h-7v6M7 13a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3',
   station: 'M4 20V5l8 9 8-9v15',
+  bus: 'M5 17V6a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v11zM5 12h14M7 17v3M17 17v3M8 14.500h1.500M14.500 14.500H16',
   hq: 'M6 21V3M6 4h12l-3 4 3 4H6',
   depot: 'M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8',
   barracks: 'M5 10l7-5 7 5M5 15l7-5 7 5M5 20l7-5 7 5',

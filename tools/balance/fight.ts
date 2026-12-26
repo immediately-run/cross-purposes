@@ -7,13 +7,13 @@ import { deal } from '../../src/sim/dealer.ts';
 import { stepSight } from '../../src/sim/sight.ts';
 import { newTeam } from '../../src/sim/make.ts';
 import type { Goods, TeamUnit } from '../../src/sim/types.ts';
-import { budapest } from './play.ts';
+import { here } from './play.ts';
 
 const worth = (g: Goods): number => g.money + g.food + g.fuel + g.metal;
 
 /** Whether `na` of `a` beat `nb` of `b`, on average over a few fights. */
 function clash(a: TeamUnit, na: number, b: TeamUnit, nb: number, seed: number): number {
-  const city = budapest();
+  const city = here();
   const sim = deal(city, BALANCE, seed, ['a', 'b'], ['haul', 'data']);
   sim.world.teams = [];
   const at = city.edges[(seed * 37) % city.edges.length];

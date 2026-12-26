@@ -210,7 +210,7 @@ export function advise(view: View, city: City, spy = -1): Advice | null {
   const next = ((): Advice | null => {
     switch (m.kind) {
       case 'extraction': {
-        if (m.stage === 2 && mine.some((t) => t.cargo > 0 && t.inside === m.sites[3])) return send('engage', m.sites[3], 'Your contact waits for the train. Bring soldiers to hold the station until it leaves.', fighter);
+        if (m.stage === 2 && mine.some((t) => t.cargo > 0 && t.inside === m.sites[3])) return send('engage', m.sites[3], `Your contact waits for the ${city.words.leaves}. Bring soldiers to hold the ${city.words.stop} until it leaves.`, fighter);
         if (m.stage === 2) return bring(m.sites[3], `Bring your contact to ${thePlace(city, m.sites[3])}.`, (t) => t.cargo > 0);
         const agents = mine.filter(hidden);
         const free = agents.find((t) => !busy(t));

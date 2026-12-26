@@ -3,7 +3,7 @@
 import './index.css';
 import './App.css';
 import { useCallback, useEffect, useState } from 'react';
-import { budapest } from './data/city.ts';
+import { cityOf } from './data/city.ts';
 import { usePlace } from './hooks/usePlace.ts';
 import { randomName } from './lib/names.ts';
 import { setMuted, unlockSound } from './lib/sound.ts';
@@ -30,18 +30,17 @@ export default function App() {
   const enter = useCallback(
     async (as: EnterAs) => {
       unlockSound();
-      const city = budapest();
       if (as === 'guest' && invite) {
-        setSession(new OnlineSession(city, await openRoom(invite), createId(), name, 'guest'));
+        setSession(new OnlineSession(cityOf, await openRoom(invite), createId(), name, 'guest'));
         return;
       }
       if (invite) setDeclined(invite);
       if (as === 'host') {
         const code = createCode();
-        setSession(new OnlineSession(city, await openRoom(code), createId(), name, 'host'));
+        setSession(new OnlineSession(cityOf, await openRoom(code), createId(), name, 'host'));
         goTo(code);
       } else {
-        const alone = new HostSession({ city, room: null, id: createId(), name, guided: as === 'guided' });
+        const alone = new HostSession({ cityOf, room: null, id: createId(), name, guided: as === 'guided' });
         if (as === 'guided') alone.start();
         setSession(alone);
       }

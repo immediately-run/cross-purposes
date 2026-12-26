@@ -15,7 +15,8 @@ together with the rules.
 | `src/render/` | WebGL ground and houses, canvas markers, touch |
 | `src/ui/`, `src/screens/` | Panels and screens |
 | `src/lib/advice.ts` | What the game tells a player to do next, and does for them. Check with `node tools/balance/advice.ts` |
-| `tools/map/` | Makes `src/data/budapest.json` from OpenStreetMap |
+| `src/data/places.ts` | The places to play and what things are called there. Texts say `{water}` or `{stop}` and go through `say` |
+| `tools/map/` | Makes the map of each place from OpenStreetMap. `cities.py` has what is special about it |
 | `tools/balance/` | Plays matches without graphics |
 
 ## Rules of the platform
@@ -38,7 +39,7 @@ together with the rules.
 - A player's screen and the bots know only what is in their `View`. Never pass the `World` on.
 - Whatever changes `src/sim/`, `balance.ts` or the bots can upset the balance: run `npm run balance`,
   and for anything substantial the gates (`node tools/balance/gates.ts`), and update
-  `docs/balance-report.md`.
+  `docs/balance-report.md`. `PLACE=batorove-kosihy` before the command plays there.
 - Touch targets are at least 44 px. Test on a phone-sized window first.
 
 ## Before you are done

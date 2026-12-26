@@ -57,7 +57,7 @@ export class GuestSession extends SessionBase implements Session {
   constructor({ room, id, name, epoch, onTakeOver, onNobody }: Options) {
     super({
       stage: 'connecting', isHost: false, solo: false, guided: false, me: id, code: room.code, players: [],
-      settings: { seats: 4, level: 'normal' }, playing: false, free: [], trouble: null, gone: null,
+      settings: { seats: 4, level: 'normal', place: 'budapest' }, playing: false, free: [], trouble: null, gone: null,
     });
     this.name = cleanName(name);
     this.epoch = epoch ?? 0;
