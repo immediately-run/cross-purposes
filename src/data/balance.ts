@@ -19,8 +19,8 @@ const goods = (money: number, food: number, fuel: number, metal: number): Goods 
 export const BALANCE = {
   units: {
     rifles: { cost: goods(50, 50, 0, 0), hp: 100, dps: 10, speed: 9, command: 1, time: 14 },
-    breachers: { cost: goods(40, 25, 0, 20), hp: 80, dps: 9, speed: 9, command: 1, time: 16 },
-    armour: { cost: goods(80, 0, 80, 90), hp: 260, dps: 18, speed: 22, command: 2, time: 32 },
+    breachers: { cost: goods(40, 25, 0, 20), hp: 90, dps: 12, speed: 9, command: 1, time: 16 },
+    armour: { cost: goods(70, 0, 65, 75), hp: 260, dps: 18, speed: 22, command: 2, time: 32 },
     agent: { cost: goods(110, 40, 0, 0), hp: 60, dps: 4, speed: 10, command: 1, time: 20 },
     lieutenant: { cost: goods(120, 60, 0, 0), hp: 120, dps: 4, speed: 10, command: 0, time: 26 },
     head: { cost: goods(0, 0, 0, 0), hp: 320, dps: 8, speed: 8, command: 0, time: 0 },
@@ -31,8 +31,8 @@ export const BALANCE = {
 
   /** Damage multipliers, attacker first; 1 where nothing is said. */
   versus: {
-    rifles: { breachers: 1.5, armour: 0.7 },
-    breachers: { armour: 3, truck: 3, van: 3, crew: 1 },
+    rifles: { breachers: 1.9, armour: 0.7 },
+    breachers: { armour: 2.4, truck: 2.4, van: 2.4, crew: 1 },
     armour: { rifles: 1.4, breachers: 1, agent: 1.4, lieutenant: 1.4, head: 1.2 },
   } as Partial<Record<UnitKind, Partial<Record<UnitKind, number>>>>,
 
@@ -90,7 +90,7 @@ export const BALANCE = {
   /** Learning a rival's mission by getting close to their Head: seconds for each of three levels, and how far and how fast each way of listening works. */
   intel: { level: 25, agent: { range: 110, speed: 1 }, wire: { range: 450, speed: 0.25 } },
 
-  take: { neutral: 10, rival: 20, tap: 30 },
+  take: { neutral: 10, rival: 20, tap: 30, /** How much faster breachers get into a rival's building. */ breach: 2 },
 
   convert: {
     depot: { cost: goods(60, 0, 0, 40), time: 22, cheapIn: ['station', 'comms'] },
@@ -110,7 +110,7 @@ export const BALANCE = {
   } as Record<Facility, UnitKind[]>,
 
   links: {
-    express: { metal: 6, seconds: 2, hp: 1, max: 3000, speed: 2.2 },
+    express: { metal: 6, seconds: 2, hp: 1, max: 3000, speed: 2.6 },
     tunnel: { metal: 45, seconds: 9, hp: 200, max: 750, speed: 14 },
     track: { metal: 18, seconds: 7, hp: 150, max: 1800, speed: 40 },
     pontoon: { metal: 45, seconds: 8, hp: 260, max: 520, speed: 14 },
@@ -128,7 +128,7 @@ export const BALANCE = {
 
   missions: {
     /** Scales the work of each mission until all take the same time; fitted by simulation. */
-    effort: { extraction: 2.63, heist: 1.28, data: 2.74, haul: 0.96, relocation: 1.7, lifeline: 0.65 } as Record<MissionKind, number>,
+    effort: { extraction: 2.6, heist: 1.59, data: 2.64, haul: 1.03, relocation: 1.65, lifeline: 0.69 } as Record<MissionKind, number>,
     /** Seconds in each hiding place, and at the object with the truck. */
     search: 45,
     /** At the station with the contact, until the train leaves. */

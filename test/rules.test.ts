@@ -191,6 +191,22 @@ test('walls protect people indoors, but not from breachers', () => {
   assert.ok(Math.abs(hurt('breachers') / hurt('rifles') - 1 / 0.5) < 0.05);
 });
 
+test('rifles beat breachers in the street, but have no edge over them in the same building', () => {
+  const hurt = (kind: 'rifles' | 'breachers', indoors: boolean): number => {
+    const sim = match();
+    sim.world.teams = [];
+    const { node } = city.sites[freeSite(sim)];
+    const a = newTeam(sim, 0, node, [{ kind: 'rifles', hp: 100 }]);
+    const b = newTeam(sim, 1, node, [{ kind, hp: 100 }]);
+    if (indoors) a.inside = b.inside = city.siteAt[node];
+    stepSight(sim);
+    stepCombat(sim);
+    return 100 - b.members[0].hp;
+  };
+  assert.ok(Math.abs(hurt('breachers', false) / hurt('rifles', false) - BALANCE.versus.rifles!.breachers!) < 0.05);
+  assert.ok(Math.abs(hurt('breachers', true) / hurt('rifles', true) - 1) < 0.05);
+});
+
 test('cutting every bridge splits the city, and tunnels do not care', () => {
   const sim = match();
   const west = city.sites.find((s) => city.bank[s.node] === 0)!;

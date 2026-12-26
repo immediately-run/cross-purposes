@@ -92,7 +92,10 @@ export function stepCombat(sim: Sim): void {
       let pick = target.members[Math.floor(random(world) * target.members.length)];
       for (const n of target.members) if (versus(sim, m.kind, n.kind) > versus(sim, m.kind, pick.kind)) pick = n;
       const covered = target.inside >= 0 && onFoot(pick.kind) && m.kind !== 'breachers' ? bal.combat.cover : 1;
-      hurt(pick, power * versus(sim, m.kind, pick.kind) * covered);
+      // Room by room, nobody has an edge over breachers.
+      const edge = versus(sim, m.kind, pick.kind);
+      const close = pick.kind === 'breachers' && target.inside >= 0 && a.inside === target.inside;
+      hurt(pick, power * (close ? Math.min(1, edge) : edge) * covered);
     }
   }
   for (const [who, by] of wounds) who.hp -= by;

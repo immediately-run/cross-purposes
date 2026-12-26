@@ -1,5 +1,6 @@
 // Who sees what, and whom a leader inspires.
 import { clearLine, distance, type City } from './city.ts';
+import { levelOf } from './intel.ts';
 import { undercover, underground, type Sim } from './sim.ts';
 import { NEUTRAL } from './types.ts';
 
@@ -59,6 +60,8 @@ export function stepSight(sim: Sim): void {
     };
     for (const t of world.teams) {
       if (t.owner === p) mine.teams.add(t.id);
+      // Whoever follows a mission live knows who carries what it is about.
+      else if (t.cargo && t.cargo.mission === t.owner && !underground(sim, t) && levelOf(sim, player.heard[t.owner]) === 3) mine.teams.add(t.id);
       else if (underground(sim, t) && !all) continue;
       else if (t.inside >= 0 && undercover(world, t) && !all) {
         // An agent indoors is found out only by somebody in the same building.

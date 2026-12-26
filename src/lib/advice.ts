@@ -143,7 +143,7 @@ export function advise(view: View, city: City, spy = -1): Advice | null {
     if (view.vans[1] < 8) return turnInto('depot', 'A depot lets you have four more vans.');
     const road = view.links.some((l) => l.kind === 'express' && l.owner === view.me) || view.jobs.some((j) => j.kind === 'link');
     const metal = (gap(city.sites[from], city.sites[to]) * 1.6 * BALANCE.links.express.metal) / 100;
-    if (!road && m.kind !== 'lifeline' && gap(city.sites[from], city.sites[to]) * 1.5 < BALANCE.links.express.max && view.goods.metal > metal + 40) return tip('express', 'Vans go twice as fast on an express road. Build one along the supply run.', to, [track('express', from, to)]);
+    if (!road && m.kind !== 'lifeline' && gap(city.sites[from], city.sites[to]) * 1.5 < BALANCE.links.express.max && view.goods.metal > metal + 40) return tip('express', 'Vans go two and a half times as fast on an express road. Build one along the supply run.', to, [track('express', from, to)]);
     return null;
   };
 

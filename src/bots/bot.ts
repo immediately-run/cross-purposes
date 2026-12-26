@@ -103,11 +103,23 @@ export function decide(bot: Bot, view: View, city: City, roll: () => number, bal
   return best.command;
 }
 
+/** Soldiers that set out together. */
+const SQUAD = 3;
+
 /** How much stronger than the guards a team must be to beat them behind their walls. */
 const FORCE = 1.5;
 
 const strength = (bal: Balance, t: TeamView): number =>
   t.kinds.reduce((sum, k, i) => sum + (bal.units[k].dps >= 8 ? ((bal.units[k].dps * bal.units[k].hp) / 1000) * (t.health[i] / 100) : 0), 0) ** 0.8;
+
+/** How strong one team is against another in the open: what each side is good against counts. */
+const against = (bal: Balance, a: TeamView, b: TeamView): number =>
+  a.kinds.reduce((sum, k, i) => {
+    const { dps, hp } = bal.units[k];
+    if (dps < 8) return sum;
+    const edge = b.kinds.reduce((n, o) => n + (bal.versus[k]?.[o] ?? 1), 0) / b.kinds.length;
+    return sum + ((dps * hp) / 1000) * (a.health[i] / 100) * edge;
+  }, 0) ** 0.8;
 
 /** Whether vans already go by a track or tunnel of our own. */
 const trackAlong = (v: View, a: number, b: number): boolean =>
@@ -172,7 +184,7 @@ class Mind {
     const t = this.mine.find((o) => o.id === team);
     if (!t) return 0;
     const into = c.t === 'merge' ? this.mine.find((o) => o.id === c.into) : null;
-    const node = c.t === 'go' ? (c.site >= 0 ? this.city.sites[c.site].node : c.node) : c.t === 'cut' ? this.city.bridgeNodes[c.bridge - 1]?.[0] : -1;
+    const node = c.t === 'go' ? (c.site >= 0 ? this.city.sites[c.site].node : c.node) : c.t === 'cut' ? (this.city.bridgeNodes[c.bridge - 1]?.[0] ?? this.v.links.find((l) => l.edge === c.edge)?.a) : -1;
     const to = into ?? this.city.nodes[node];
     return to ? this.walk(t, to) + 25 : 40;
   }
@@ -281,6 +293,11 @@ class Mind {
   private agents = (t: TeamView): boolean => t.kinds.every((k) => k === 'agent');
   private fighters = (t: TeamView): boolean => !this.hasHead(t) && t.kinds.some((k) => this.bal.units[k].dps >= 8);
 
+  /** Soldiers fresh from the barracks wait there for each other: one at a time they only get killed. */
+  private gathers = (t: TeamView): boolean =>
+    t.inside >= 0 && this.v.sites[t.inside].owner === this.v.me && this.v.sites[t.inside].facility === 'barracks' &&
+    this.fighters(t) && t.kinds.length < SQUAD && this.v.command[0] < this.v.command[1];
+
   private danger(x: number, y: number, within: number): number {
     if (this.bot.ban.blind) return 0;
     let sum = 0;
@@ -318,7 +335,7 @@ class Mind {
     const first = this.mine.find((t) => this.fighters(t) && t.kinds.length > 1);
     if (this.time < 60 && first && this.mine.length < 5) this.want(3, { t: 'split', team: first.id, members: [0] });
     for (const t of this.mine) {
-      if (t.id === this.host || !this.takes(t) || !this.idle(t) || (this.agents(t) && this.missionNeedsAgents())) continue;
+      if (t.id === this.host || this.gathers(t) || !this.takes(t) || !this.idle(t) || (this.agents(t) && this.missionNeedsAgents())) continue;
       for (const s of city.sites) {
         const known = v.sites[s.id];
         if (known.owner !== NEUTRAL || !goods.includes(s.kind as Resource)) continue;
@@ -681,6 +698,24 @@ class Mind {
     }
   }
 
+  /** Take away the tracks and fast roads rivals have built, above all from whoever is about to win by them. */
+  private cutLinks(): void {
+    const { v, city, taste } = this;
+    if (this.bot.ban.links) return;
+    for (const l of v.links) {
+      if (l.owner === v.me || (l.kind !== 'track' && l.kind !== 'express' && l.kind !== 'tunnel')) continue;
+      const known = v.intel.find((i) => i.player === l.owner)?.kind;
+      const lives = l.kind === 'track' ? known === 'lifeline' : known === 'haul' || known === 'relocation';
+      const last = v.alarms.some((a) => a.player === l.owner);
+      const worth = (l.kind === 'track' ? 1 : 0.4) * (last ? 2 : 1) * (lives ? 1.5 : 1) * taste.spoil;
+      for (const t of this.mine) {
+        if (!t.kinds.includes('breachers') || t.cargo > 0 || !this.idle(t, last ? 60 : undefined) || t.own.orders[0]?.t === 'cut') continue;
+        const d = Math.min(...[l.a, l.b].map((n) => distance(t.x, t.y, city.nodes[n].x, city.nodes[n].y)));
+        this.want(worth / (1 + d / 900), { t: 'cut', team: t.id, bridge: 0, edge: l.edge }, t.id);
+      }
+    }
+  }
+
   // ---- rivals
 
   /** Where rivals are about to win, or will be: the public alarms, and what we found out ourselves. */
@@ -727,7 +762,7 @@ class Mind {
     for (const t of this.mine) {
       if (!this.fighters(t) || t.cargo > 0) continue;
       const mine = strength(bal, t);
-      const free = this.idle(t);
+      const free = this.idle(t) && !this.gathers(t);
       if (this.idle(t, 45)) {
         // Somebody is about to win: be there.
         for (const { site, weight } of hot) {
@@ -744,15 +779,15 @@ class Mind {
           const d = distance(t.x, t.y, at.x, at.y);
           if (!this.takes(t)) continue;
           const worth = known.facility === 'hq' ? taste.hunt * 1.6 : known.facility ? taste.raid * 1.1 : taste.raid;
-          this.go((bold * worth) / (1 + d / 900) - this.danger(at.x, at.y, 220) / (mine * 4 + 1), t, s.id);
+          const storm = t.kinds.includes('breachers') ? 1.5 : 1;
+          this.go((bold * worth * storm) / (1 + d / 900) - this.danger(at.x, at.y, 220) / (mine * 4 + 1), t, s.id);
         }
       }
       for (const f of this.foes) {
         const d = distance(t.x, t.y, f.x, f.y);
         if (d > 600 || this.v.own.find((o) => o.id === t.id)?.orders[0]?.t === 'chase') continue;
-        const theirs = strength(bal, f);
         const prize = f.cargo > 0 ? 3 : f.kinds.includes('head') ? 0.6 + taste.hunt : f.kinds.includes('truck') ? 1 : 0.5;
-        if (mine > theirs * 0.9 || f.cargo > 0) this.want((prize * bold) / (1 + d / 400), { t: 'chase', team: t.id, target: f.id }, t.id);
+        if (against(bal, t, f) > against(bal, f, t) * 0.9 || f.cargo > 0) this.want((prize * bold) / (1 + d / 400), { t: 'chase', team: t.id, target: f.id }, t.id);
       }
       // Get out of a losing fight.
       const worst = t.health.reduce((a, b) => a + b, 0) / t.health.length;
@@ -773,6 +808,7 @@ class Mind {
     }
     this.spy();
     this.cutOff();
+    this.cutLinks();
   }
 
   private defend(): void {
