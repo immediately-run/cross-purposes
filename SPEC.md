@@ -1,6 +1,6 @@
 # Cross Purposes — a logistics strategy game on real city maps
 
-**Status:** built; this describes the game as it is · **Updated:** 2026-12-25
+**Status:** built; this describes the game as it is · **Updated:** 2026-12-26
 
 Two to four players run rival organisations in the same real city. Each has a different secret
 mission, and all of them need the same bridges, streets, fuel and buildings. The first map is
@@ -231,8 +231,10 @@ Four resources, as in the brief. Each has one job, so a shortage tells you what 
 - **R-40** Vans and crews are units like any other: they are on the map and in the bar at the bottom, can be selected and
   take orders. Unlike teams they also find work by themselves, and go back to that when an order is
   done. A van can be sent to a place, told to collect from one building only, or told to carry a team.
-- **R-41** A team can call a van. It waits at the next corner, rides at the van's speed, and gets out where its
-  orders end or a fight begins. Nobody shoots from a van, and the van takes the damage first.
+- **R-41** A team on foot can call a van. It waits at the next corner and rides at the van's speed.
+  The player can pick the van and give the destination in either order. The team stays aboard until
+  the last stop, a stop order, a fight it stops for, or a request to walk. Nobody shoots from a van,
+  and the van takes the damage first. Sending the loaded van moves the passengers too.
 - **R-39** The headquarters brings in a trickle of everything, so nobody is ever stuck.
 
 ---
@@ -284,9 +286,14 @@ arrived late. It was dropped after the owner played it: nobody could tell what i
 
 - **R-37** Every soldier, leader and truck belongs to one of at most six teams of at most six, shown as
   large buttons at the bottom of the screen. A new unit joins a team of the same trade that waits in its
-  building, or forms a new one. With six teams in use it waits inside until there is room.
+  building, or forms a new one. Trucks get separate buttons while there are free team slots.
+  With six teams in use, a unit that cannot join a team waits inside until there is room.
 - Teams can be split. One told to join another walks over and joins by itself.
 - A team moves together at the pace of its slowest member. Squads ride in a truck if it has seats for all.
+  **Load** sends the truck to the team's junction. The team waits and joins the truck there. A destination
+  given during pickup follows the pickup. Each truck seats three units on foot, subject to the team size
+  limit. A truck carrying the heist object cannot pick up a team. Passengers fight and work at sites
+  as part of the team. **Unload** splits the people off together and requires a free team slot.
 - A team has one of two **stances**: *Engage*, or *Quiet*, which only shoots back.
 - A team can have a chain of up to four orders, drawn as a line on the map.
 
@@ -410,7 +417,7 @@ An isometric-style view with real depth: ground, houses, people and vehicles are
 ### 8.2 Layout, phone upright
 
 Upright comes first because that is how an invite link opens, and apps cannot lock the orientation
-or go full screen. Held sideways, the bottom bar moves to the right-hand side.
+or go full screen. On short landscape screens the bar moves to the right. On computers it sits at bottom centre.
 
 ```
 ┌──────────────────────────┐
@@ -421,8 +428,9 @@ or go full screen. Held sideways, the bottom bar moves to the right-hand side.
 │                          │
 │ [mini]          [alerts] │  tap the small map for the city view
 ├──────────────────────────┤
-│ actions for the selection│  at most 5 buttons
-│ [T1] [Vans] [Crews] [Build]│  tap to select, tap again to go there
+│ portrait, stats, status  │  the tag in words, including leader bonuses
+│ actions for the selection│  labelled buttons, including Ride or Load
+│ [T1] [Van 1] … [Build]   │  swipe for more, tap twice to find a unit
 └──────────────────────────┘
 ```
 
@@ -439,10 +447,11 @@ or go full screen. Held sideways, the bottom bar moves to the right-hand side.
 |---|---|
 | Look around | drag; pinch or the zoom button; tap the small map |
 | Select a team, van or crew | tap its button, or tap it on the map |
-| Give a team a lift | select it and tap *Van* |
+| Give a team a lift | select it and tap *Ride*, then a van or truck; or select the vehicle and tap *Load*, then the team |
+| Get out | *Exit* to continue on foot, or select the vehicle and tap *Unload* |
 | Send it | tap a place, a building or a rival |
 | Chain orders | hold on the place instead of tapping |
-| Send a site's goods elsewhere | tap the site, choose *Change*, tap a depot |
+| Send a site's goods elsewhere | tap the site, choose *Route*, tap a depot |
 | Build a link | choose it, tap both ends, confirm |
 | Manage a site | tap it with no team selected: a sheet slides up with what it can become or make |
 | Take back a mis-tap | Undo, for a few seconds after an order |

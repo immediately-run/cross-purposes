@@ -87,14 +87,14 @@ test('no vehicle is ever in another one, whatever they do, and nobody stands in 
   const street: Point[] = [[0, 0], [400, 0]];
   const cars: ModelName[] = ['van', 'loaded', 'crew', 'truck', 'armour'];
   // Three vans go to and fro at the same place, one comes towards them, two crews are parked in the middle, and a
-  // team with a truck walks through all that and stops there.
+  // team with more squads than truck seats walks through all that and stops there.
   const pictures = film(60, (s) => ({
     workers: [
       ...[1, 2, 3].map((id) => van(id, along(street, 200 + 150 * Math.sin((s + id * 0.7) / 4)))),
       van(4, along(street, 400 - ((s * 25) % 400))),
       ...[5, 6].map((id) => ({ ...van(id, { x: 200, y: 0 }), kind: 'crew' })),
     ],
-    teams: [team(['rifles', 'truck', 'rifles'], [100, 100, 100], along(street, Math.min(210, s * 8)))],
+    teams: [team(['rifles', 'truck', 'rifles', 'rifles', 'rifles'], [100, 100, 100, 100, 100], along(street, Math.min(210, s * 8)))],
   }));
   let [stood, people, most] = [0, 0, 0];
   for (const picture of pictures) {

@@ -2,7 +2,7 @@
 import { TEAM_LIMIT, TEAM_SIZE } from '../data/balance.ts';
 import { distance } from './city.ts';
 import { apply, dismount, nearestDepot } from './commands.ts';
-import { fits, isResource, newTeam, newWorker } from './make.ts';
+import { canPickUp, fits, isResource, newTeam, newWorker } from './make.ts';
 import { canHit, soldiers, stepCombat } from './combat.ts';
 import { deliver, haulFor, stepEnd, stepMissions } from './missions.ts';
 import { advance, ahead, headFor, teamSpeed, travelOf } from './network.ts';
@@ -51,7 +51,8 @@ function stepTeam(sim: Sim, t: Team): void {
   if (t.van >= 0 && waits(sim, t)) return;
   const order = t.orders[0];
   if (!order) {
-    if (t.aboard) dismount(sim, t);
+    // A team may board before the player has picked a destination.
+    if (t.aboard && t.fought >= 0 && world.tick - t.fought < 8 && inReach(sim, t)) dismount(sim, t);
     if (t.path.length > 0 || t.edge >= 0) advance(sim, t, travelOf(t), teamSpeed(sim, t));
     return;
   }
@@ -63,18 +64,39 @@ function stepTeam(sim: Sim, t: Team): void {
 
   if (order.t === 'join') {
     const into = world.teams.find((o) => o.id === order.team);
-    if (!into || !fits(t, into)) {
-      t.orders.shift();
+    if (!into || !fits(t, into) || into.van >= 0 || (order.pickup && (!canPickUp(t, into) || into.orders.length > 0))) {
+      if (order.pickup) t.orders = [];
+      else t.orders.shift();
+      t.path = [];
+      if (order.pickup) tell(sim, { to: t.owner, t: 'refused', why: 'pickup' });
       return;
     }
-    if (distance(t.x, t.y, into.x, into.y) < JOIN_WITHIN) {
+    if (order.pickup && t.edge < 0 && into.edge < 0 && t.node === into.node) {
+      t.members.push(...into.members);
+      t.cargo ??= into.cargo;
+      t.stance = into.stance;
+      t.fought = Math.max(t.fought, into.fought);
+      t.orders.shift();
+      t.path = [];
+      world.teams = world.teams.filter((o) => o !== into);
+      return;
+    }
+    if (!order.pickup && distance(t.x, t.y, into.x, into.y) < JOIN_WITHIN) {
+      if (t.van >= 0) dismount(sim, t);
       into.members.push(...t.members);
       into.cargo ??= t.cargo;
       world.teams = world.teams.filter((o) => o !== t);
       return;
     }
     leave(t);
-    if (world.tick % 10 === 0 || (t.path.length === 0 && t.edge < 0)) headFor(sim, t, ahead(sim, into), travelOf(t), teamSpeed(sim, t));
+    if (world.tick % 10 === 0 || (t.path.length === 0 && t.edge < 0)) {
+      if (!headFor(sim, t, ahead(sim, into), travelOf(t), teamSpeed(sim, t)) && order.pickup) {
+        t.orders = [];
+        t.path = [];
+        tell(sim, { to: t.owner, t: 'refused', why: 'path' });
+        return;
+      }
+    }
     advance(sim, t, travelOf(t), teamSpeed(sim, t));
     return;
   }
@@ -83,6 +105,7 @@ function stepTeam(sim: Sim, t: Team): void {
     const prey = world.teams.find((o) => o.id === order.team);
     if (!prey || !sim.sight[t.owner].teams.has(prey.id)) {
       t.orders.shift();
+      if (!t.orders.length && t.aboard) dismount(sim, t);
       return;
     }
     const near = distance(t.x, t.y, prey.x, prey.y) < sim.bal.combat.range * 0.6;
@@ -110,6 +133,7 @@ function stepTeam(sim: Sim, t: Team): void {
   if (t.path.length === 0 && t.edge < 0 && !headFor(sim, t, goal, travelOf(t), teamSpeed(sim, t))) {
     tell(sim, { to: t.owner, t: 'refused', why: 'path' });
     t.orders.shift();
+    if (!t.orders.length && t.aboard) dismount(sim, t);
     return;
   }
   advance(sim, t, travelOf(t), teamSpeed(sim, t));
@@ -133,6 +157,7 @@ function waits(sim: Sim, t: Team): boolean {
     return true;
   }
   if (van.edge >= 0 || van.node !== t.node) return true;
+  leave(t);
   t.aboard = true;
   t.path = [];
   return false;
@@ -291,7 +316,8 @@ function spawn(sim: Sim, site: number, unit: UnitKind): boolean {
   }
   const member: Member = { kind: unit as TeamUnit, hp: bal.units[unit].hp };
   const mine = world.teams.filter((t) => t.owner === owner);
-  const waiting = mine.find((t) => t.inside === site && t.members.length < TEAM_SIZE && t.members.every((m) => trade(m.kind) === trade(unit)));
+  const waiting = mine.find((t) => t.inside === site && t.van < 0 && t.members.length < TEAM_SIZE &&
+    (unit !== 'truck' || mine.length >= TEAM_LIMIT) && t.members.every((m) => trade(m.kind) === trade(unit)));
   if (waiting) waiting.members.push(member);
   else if (mine.length < TEAM_LIMIT) newTeam(sim, owner, node, [member]).inside = site;
   else return false;
@@ -351,7 +377,10 @@ function stepLift(sim: Sim, w: Worker): void {
   }
   const to = ahead(sim, t);
   if (sim.world.tick % 10 === 0 || (w.path.length === 0 && w.edge < 0 && w.node !== to)) {
-    if (!send(sim, w, to)) return dismount(sim, t);
+    if (!send(sim, w, to)) {
+      tell(sim, { to: t.owner, t: 'refused', why: 'path' });
+      return dismount(sim, t);
+    }
   }
   drive(sim, w);
 }

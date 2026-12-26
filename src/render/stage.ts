@@ -178,8 +178,13 @@ export class Stage {
     const teams = this.placed
       .map((p) => {
         // Any of its people will do, and so will its tag.
-        let off = Math.hypot(p.tag[0] - sx, p.tag[1] - sy);
-        for (let i = 0; i < p.feet.length; i += 2) off = Math.min(off, Math.hypot(p.feet[i] - sx, p.feet[i + 1] - (near ? headroom(cam) * 0.33 : 0) - sy));
+        const dx = Math.abs(p.tag[0] - sx);
+        const dy = Math.abs(p.tag[1] - sy);
+        let off = near && dx <= 26 && dy <= 14 ? 0 : Math.hypot(dx, dy);
+        // A rider's tag selects the team; the van itself selects the driver.
+        if (!near || p.t.ride !== 2) {
+          for (let i = 0; i < p.feet.length; i += 2) off = Math.min(off, Math.hypot(p.feet[i] - sx, p.feet[i + 1] - (near ? headroom(cam) * 0.33 : 0) - sy));
+        }
         return { id: p.t.id, off };
       })
       .filter((b) => b.off < REACH)
@@ -195,16 +200,15 @@ export class Stage {
     });
     // Teams stand right by the building they are in: the nearer of the two is meant.
     hit.teams = teams.filter((b) => b.off <= least).map((b) => b.id);
-    if (near) {
-      const lift = headroom(cam) * 0.4;
-      hit.workers = view.workers.filter((w) => w.owner === view.me)
-        .map((w) => {
-          const at = this.motion.at(w.id, now) ?? w;
-          const [wx, wy] = this.bands.drawn.get(w.id) ?? [screenX(cam, at.x), screenY(cam, at.y, hills.at(at.x, at.y))];
-          return { id: w.id, off: Math.hypot(wx - sx, wy - lift - sy) };
-        })
-        .filter((w) => w.off < Math.min(REACH - 4, least)).sort((a, b) => a.off - b.off).map((w) => w.id);
-    }
+    // At a crowded junction the closest visible figure wins, regardless of type.
+    const lift = near ? headroom(cam) * 0.4 : 0;
+    hit.workers = view.workers.filter((w) => w.owner === view.me)
+      .map((w) => {
+        const at = this.motion.at(w.id, now) ?? w;
+        const [wx, wy] = (near && this.bands.drawn.get(w.id)) || [screenX(cam, at.x), screenY(cam, at.y, hills.at(at.x, at.y))];
+        return { id: w.id, off: Math.hypot(wx - sx, wy - lift - sy) };
+      })
+      .filter((w) => w.off < Math.min(REACH - 4, least, teams[0]?.off ?? Infinity)).sort((a, b) => a.off - b.off).map((w) => w.id);
     const X = (at: { x: number }) => screenX(cam, at.x);
     const Y = (at: { x: number; y: number }) => screenY(cam, at.y, hills.at(at.x, at.y));
     least = REACH;

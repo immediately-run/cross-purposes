@@ -1,5 +1,6 @@
 // A unit on foot is a band of people. The rules know only where the team is; here each of them finds a
 // place around it, walks there on their own feet, and thins out as the unit is hurt. Only for looks.
+import { truckSpace } from '../lib/teams.ts';
 import type { UnitKind } from '../sim/types.ts';
 import type { TeamView } from '../sim/view.ts';
 import type { Motion } from './motion.ts';
@@ -54,8 +55,9 @@ const ROW = 0.62;
 const ABREAST = 0.36;
 
 /** Everybody who should be there now. */
-export function roster(t: Pick<TeamView, 'kinds' | 'health' | 'cargo'>): PersonModel[] {
+export function roster(t: Pick<TeamView, 'kinds' | 'health' | 'cargo'> & Partial<Pick<TeamView, 'inside' | 'fighting'>>): PersonModel[] {
   const units = t.kinds.filter((k) => MANY[k]).length;
+  if (t.inside === -1 && !t.fighting && t.kinds.includes('truck') && truckSpace(t).seats >= units) return [];
   const out: PersonModel[] = [];
   t.kinds.forEach((kind, i) => {
     const full = MANY[kind];

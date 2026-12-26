@@ -83,6 +83,7 @@ export function outline(ctx: CanvasRenderingContext2D, shape: Shape, x: number, 
 
 const RANK: UnitKind[] = ['head', 'truck', 'armour', 'lieutenant', 'agent', 'breachers', 'rifles'];
 export const faceOf = (t: { kinds: UnitKind[] }): UnitKind => {
+  if (t.kinds.includes('truck')) return 'truck';
   if (t.kinds.includes('head')) return 'head';
   const count = (k: UnitKind) => t.kinds.filter((x) => x === k).length;
   return [...RANK].sort((a, b) => count(b) - count(a) || RANK.indexOf(a) - RANK.indexOf(b))[0];
@@ -334,7 +335,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
     }
     if (near && t.ride !== 3) {
       tag(ctx, tx, ty, t.kinds.length, health, color, shapeOf(t.owner), t.led, chosen);
-      if (t.ride === 1) icon(ctx, 'van', tx + 27, ty, 15, '#ffffff');
+      if (t.ride === 1) icon(ctx, 'van', tx + 38, ty, 19, '#ffffff');
       if (t.ride === 2) icon(ctx, faceOf(t), x, y - headroom(cam) - 8, 16, '#ffffff');
       if (t.cargo > 0) icon(ctx, t.cargo === 1 ? 'person' : 'object', x, y - headroom(cam) * 1.25 - 8 - 2 * Math.abs(Math.sin(now / 350)), 18, '#ffffff');
       continue;
@@ -429,28 +430,28 @@ function ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, pa
 
 /** At a team's feet: whose it is, how many they are, how they are, and whether a leader is with them. */
 function tag(ctx: CanvasRenderingContext2D, x: number, y: number, count: number, health: number, color: string, shape: Shape, led: number, chosen: boolean): void {
-  const wide = 34;
+  const wide = 52;
   ctx.beginPath();
-  ctx.roundRect(x - wide / 2, y - 8, wide, 18, 5);
-  ctx.fillStyle = 'rgba(10,11,17,.86)';
+  ctx.roundRect(x - wide / 2, y - 13, wide, 27, 7);
+  ctx.fillStyle = '#0a0b11';
   ctx.fill();
   if (chosen) {
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.5;
     ctx.stroke();
   }
-  outline(ctx, shape, x - 9, y - 1, 4.5);
+  outline(ctx, shape, x - 15, y - 2, 6);
   ctx.fillStyle = color;
   ctx.fill();
-  ctx.font = '700 11px "Public Sans", system-ui, sans-serif';
+  ctx.font = '700 15px "Public Sans", system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(String(count), x + 1, y - 0.5);
-  if (led > 0) star(ctx, x + 11, y - 1, 4.8, led === 2 ? '#ffd166' : '#d9d6e8');
+  ctx.fillText(String(count), x, y - 2);
+  if (led > 0) star(ctx, x + 15, y - 2, 7.5, led === 2 ? '#ffd166' : '#d9d6e8');
   ctx.fillStyle = '#33364a';
-  ctx.fillRect(x - wide / 2 + 3, y + 5.5, wide - 6, 3);
+  ctx.fillRect(x - wide / 2 + 4, y + 7, wide - 8, 4);
   ctx.fillStyle = health > 0.5 ? '#8fe388' : '#ff6b6b';
-  ctx.fillRect(x - wide / 2 + 3, y + 5.5, (wide - 6) * health, 3);
+  ctx.fillRect(x - wide / 2 + 4, y + 7, (wide - 8) * health, 4);
 }
 
 function star(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string): void {

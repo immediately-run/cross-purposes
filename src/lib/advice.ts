@@ -1,12 +1,13 @@
 // What a helpful friend would say next, where they would point, and what they would do in your place.
 // It knows no more than the player does.
-import { BALANCE } from '../data/balance.ts';
+import { BALANCE, TEAM_SIZE } from '../data/balance.ts';
 import type { IconName } from '../data/icons.ts';
 import { lookout, type City } from '../sim/city.ts';
 import { canPay, onFoot, RATE } from '../sim/sim.ts';
 import { seconds } from '../sim/missions.ts';
 import { NEUTRAL, type Command, type Goods, type LinkKind, type UnitKind } from '../sim/types.ts';
 import type { TeamView, View } from '../sim/view.ts';
+import { plan } from '../ui/shadow.ts';
 import { blocked, makerKind, makersOf, placesFor, priceAt, type Convertible } from './build.ts';
 import { FACILITY, thePlace, UNIT } from './describe.ts';
 import { isBusy } from './teams.ts';
@@ -32,6 +33,8 @@ export function advise(view: View, city: City, spy = -1): Advice | null {
   const m = view.mission;
   const mine = view.teams.filter((t) => t.owner === view.me);
   const ownOf = (t: TeamView) => view.own.find((o) => o.id === t.id)!;
+  const canRide = (t: TeamView) => !t.ride && t.kinds.every(onFoot) &&
+    view.workers.some((w) => w.kind === 'van' && w.owner === view.me && view.staff.some((o) => o.id === w.id && o.lift < 0));
   const held = (i: number) => view.sites[i].owner === view.me;
   const all = view.sites.map((_, i) => i);
   const hq = all.find((i) => held(i) && view.sites[i].facility === 'hq') ?? -1;
@@ -64,7 +67,8 @@ export function advise(view: View, city: City, spy = -1): Advice | null {
     const under = going(site, fit);
     if (under) {
       const far = gap(under, city.sites[site]);
-      return tip(icon, far > 40 ? `${text} Your team is on its way.` : `${text} Your team is at it.`, site, far > 700 && under.ride === 0 && under.kinds.every((k) => onFoot(k)) && view.vans[0] > 0 ? [{ t: 'lift', team: under.id }] : [], under.id);
+      if (far > 700 && canRide(under)) return tip('van', 'Long walk ahead. Select the team, tap Ride and choose a van to speed up the trip.', site, [{ t: 'lift', team: under.id }], under.id);
+      return tip(icon, far > 40 ? `${text} Your team is on its way.` : `${text} Your team is at it.`, site, [], under.id);
     }
     const value = (t: TeamView) => gap(t, city.sites[site]) + (busy(t) ? 900 : 0) - squads(t) * 60;
     const [best] = mine.filter((t) => fit(t) && t.cargo === 0 && !(busy(t) && t.inside >= 0)).sort((a, b) => value(a) - value(b));
@@ -100,7 +104,7 @@ export function advise(view: View, city: City, spy = -1): Advice | null {
       if (next !== undefined) return send(facility, next, `${why} Take ${thePlace(city, next)} first, to turn it into ${facility === 'barracks' ? '' : 'a '}${name}.`, taker);
     }
     const cost = priceAt(city, site, facility);
-    const text = `${why} Tap ${thePlace(city, site)} and turn it into ${facility === 'barracks' ? '' : 'a '}${name}.`;
+    const text = `${why} Tap ${thePlace(city, site)}, then Convert and choose ${name}.`;
     return enough(cost) ? tip(facility, text, site, [{ t: 'convert', site, facility }]) : tip(facility, `${text} It still needs more ${missing(cost)}.`, site);
   };
 
@@ -119,7 +123,7 @@ export function advise(view: View, city: City, spy = -1): Advice | null {
     const need = Math.ceil(guards(site) * 1.3);
     const strong = mine.filter(fighter).sort((a, b) => squads(b) - squads(a))[0];
     if (!strong || squads(strong) < need) {
-      const other = mine.filter((t) => fighter(t) && t !== strong && strong && squads(t) + strong.kinds.length <= 6).sort((a, b) => squads(b) - squads(a))[0];
+      const other = mine.filter((t) => fighter(t) && t !== strong && strong && !t.ride && !strong.ride && t.kinds.length + strong.kinds.length <= TEAM_SIZE).sort((a, b) => squads(b) - squads(a))[0];
       const why = `${guards(site)} guards are in ${thePlace(city, site)}.`;
       const joins = mine.find((t) => ownOf(t).orders[0]?.t === 'join');
       if (joins) return { ...tip('merge', `${why} Two of your teams are joining.`, -1, [], joins.id), at: joins };
@@ -142,8 +146,10 @@ export function advise(view: View, city: City, spy = -1): Advice | null {
     if (view.vans[0] < Math.min(view.vans[1], 7)) return make('van', 'More vans carry more.');
     if (view.vans[1] < 8) return turnInto('depot', 'A depot lets you have four more vans.');
     const road = view.links.some((l) => l.kind === 'express' && l.owner === view.me) || view.jobs.some((j) => j.kind === 'link');
-    const metal = (gap(city.sites[from], city.sites[to]) * 1.6 * BALANCE.links.express.metal) / 100;
-    if (!road && m.kind !== 'lifeline' && gap(city.sites[from], city.sites[to]) * 1.5 < BALANCE.links.express.max && view.goods.metal > metal + 40) return tip('express', 'Vans go two and a half times as fast on an express road. Build one along the supply run.', to, [track('express', from, to)]);
+    if (!road && m.kind !== 'lifeline' && gap(city.sites[from], city.sites[to]) < BALANCE.links.express.max) {
+      const preview = plan(city, view, 'express', city.sites[from].node, city.sites[to].node);
+      if (typeof preview !== 'string' && view.goods.metal > preview.metal + 40) return tip('express', 'Vans go two and a half times as fast on an express road. Build one along the supply run.', to, [track('express', from, to)]);
+    }
     return null;
   };
 
@@ -163,6 +169,9 @@ export function advise(view: View, city: City, spy = -1): Advice | null {
     return { ...tip('agent', `Send an agent close to ${name}’s Head to learn their mission.`, -1, [{ t: 'go', team: free.id, node, site: -1 }], free.id), at };
   };
   if (spy >= 0) return listen(spy);
+
+  const aboard = mine.find((t) => (t.ride === 1 || t.ride === 2) && !ownOf(t).orders.length);
+  if (aboard) return { ...tip('van', 'Your van needs a destination. Select the van or its team, then tap where to go.', -1, [], aboard.id), at: aboard };
 
   // ---- first of all something to live on
   const goods = view.routes.filter((r) => r.kind === 'gather').length;
@@ -192,9 +201,10 @@ export function advise(view: View, city: City, spy = -1): Advice | null {
   const bring = (site: number, text: string, fit: (t: TeamView) => boolean): Advice => {
     const t = mine.find(fit);
     if (!t) return tip('target', text, site);
+    if (t.inside === site) return tip('target', 'You’ve arrived. Hold this building and keep rivals away.', site, [], t.id);
     const sent = (ownOf(t).orders[0] as { site?: number } | undefined)?.site === site;
-    const lift: Command[] = t.ride === 0 && view.vans[0] > 0 && t.kinds.every((k) => onFoot(k)) ? [{ t: 'lift', team: t.id }] : [];
-    if (sent) return tip('target', `${text} ${lift.length > 0 ? 'A van would be faster: they cannot take the metro.' : 'They are on their way: guard them.'}`, site, lift, t.id);
+    const lift: Command[] = canRide(t) ? [{ t: 'lift', team: t.id }] : [];
+    if (sent) return tip('target', `${text} ${lift.length > 0 ? 'Tap Ride and choose a van for a lift.' : 'They are on their way: guard them.'}`, site, lift, t.id);
     return tip('target', text, site, [{ t: 'go', team: t.id, node: -1, site }, ...lift], t.id);
   };
   const next = ((): Advice | null => {

@@ -40,7 +40,7 @@ export type Order =
   | { t: 'go'; node: number; site: number }
   | { t: 'chase'; team: number }
   /** Go to another team of ours and become part of it. */
-  | { t: 'join'; team: number }
+  | { t: 'join'; team: number; pickup?: boolean }
   /** Wreck a bridge (`bridge` is its number) or a built link (its edge). */
   | { t: 'cut'; bridge: number; edge: number; node: number };
 
@@ -203,7 +203,7 @@ export type GameEvent = { to: number } & (
   | { t: 'over' }
 );
 
-export type Refusal = 'cost' | 'command' | 'teams' | 'depots' | 'crew' | 'path' | 'place' | 'length' | 'busy' | 'vans';
+export type Refusal = 'cost' | 'command' | 'teams' | 'depots' | 'crew' | 'path' | 'place' | 'length' | 'busy' | 'vans' | 'pickup';
 
 export interface World {
   seed: number;
@@ -233,6 +233,8 @@ export type Command =
   | { t: 'stop'; team: number }
   | { t: 'stance'; team: number; stance: Stance }
   | { t: 'merge'; team: number; into: number }
+  /** Drive to a team on foot and take it aboard, keeping the truck's orders. */
+  | { t: 'pickup'; team: number; passenger: number }
   | { t: 'split'; team: number; members: number[] }
   /** Call a van for a team, the nearest or a certain one, or get out of it and walk. */
   | { t: 'lift'; team: number; van?: number }

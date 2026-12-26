@@ -4,8 +4,8 @@ import { TEAM_LIMIT } from '../data/balance.ts';
 import { distance } from './city.ts';
 import { findWay } from './network.ts';
 import { haulFor } from './missions.ts';
-import { alive, canPay, commandLimit, commandUsed, edgeOf, onFoot, pay, scaled, teamById, tell, type Sim } from './sim.ts';
-import { fits, isResource, newTeam } from './make.ts';
+import { alive, canPay, commandLimit, commandUsed, edgeOf, onFoot, pay, scaled, teamById, tell, underground, type Sim } from './sim.ts';
+import { canPickUp, fits, isResource, newTeam } from './make.ts';
 import type { Command, Facility, Goods, Job, Link, LinkKind, Order, Refusal, Resource, Team, Worker } from './types.ts';
 
 const ORDER_LIMIT = 4;
@@ -35,6 +35,10 @@ export function apply(sim: Sim, player: number, c: Command): void {
       const site = whole(c.site, city.sites.length) ? c.site : -1;
       const node = site >= 0 ? city.sites[site].node : c.node;
       if (!w || !whole(node, city.nodes.length)) return;
+      if (w.lift >= 0) {
+        apply(sim, player, { t: 'go', team: w.lift, node, site });
+        return;
+      }
       release(sim, w);
       w.path = [];
       const s = site >= 0 ? world.sites[site] : null;
@@ -147,6 +151,13 @@ function orderTeam(sim: Sim, team: Team, c: Extract<Command, { team: number }>, 
       if (team.orders.length < ORDER_LIMIT) team.orders.push(order);
       return;
     }
+    // The destination can arrive before a guest has seen the pickup acknowledged.
+    // A second tap changes the destination; Stop cancels the pickup itself.
+    const first = team.orders[0];
+    if (first?.t === 'join' && first.pickup && order.t !== 'join') {
+      team.orders = [first, order];
+      return;
+    }
     team.orders = [order];
     team.path = [];
     team.work = 0;
@@ -184,12 +195,15 @@ function orderTeam(sim: Sim, team: Team, c: Extract<Command, { team: number }>, 
       return;
     case 'lift': {
       if (team.van >= 0) return;
-      if (!team.members.every((m) => onFoot(m.kind))) return refuse('place');
+      if (underground(sim, team) || !team.members.every((m) => onFoot(m.kind))) return refuse('place');
       // The nearest one that is not on its way with goods.
       const value = (w: Worker) => distance(w.x, w.y, team.x, team.y) + (w.load > 0 ? 700 : 0) + (w.post >= 0 ? -300 : 0);
       const free = world.workers.filter((w) => w.owner === team.owner && w.kind === 'van' && w.lift < 0);
-      const van = free.find((w) => w.id === c.van) ?? free.sort((a, b) => value(a) - value(b))[0];
+      const van = c.van === undefined ? free.sort((a, b) => value(a) - value(b))[0] : free.find((w) => w.id === c.van);
       if (!van) return refuse('vans');
+      // Standing orders to work inside the current building aren't a destination for the ride.
+      const [first] = team.orders;
+      if (first?.t === 'go' && team.edge < 0 && first.node === team.node) team.orders.shift();
       release(sim, van);
       van.path = [];
       van.lift = team.id;
@@ -199,10 +213,20 @@ function orderTeam(sim: Sim, team: Team, c: Extract<Command, { team: number }>, 
     case 'stance':
       if (c.stance === 'quiet' || c.stance === 'engage') team.stance = c.stance;
       return;
+    case 'pickup': {
+      const party = teamById(world, c.passenger);
+      if (!party || party.owner !== team.owner) return;
+      if (underground(sim, party) || !canPickUp(team, party)) return refuse('pickup');
+      if (world.teams.some((t) => t.orders.some((o) => o.t === 'join' && o.pickup && o.team === party.id))) return refuse('busy');
+      party.orders = [];
+      party.path = [];
+      give({ t: 'join', team: party.id, pickup: true });
+      return;
+    }
     case 'merge': {
       const into = teamById(world, c.into);
       if (!into || into === team || into.owner !== team.owner) return;
-      if (!fits(team, into)) return refuse('teams');
+      if (!fits(team, into) || into.van >= 0 || team.van >= 0) return refuse('teams');
       give({ t: 'join', team: into.id });
       return;
     }
@@ -214,7 +238,8 @@ function orderTeam(sim: Sim, team: Team, c: Extract<Command, { team: number }>, 
       const rest = newTeam(sim, team.owner, team.node, picked);
       Object.assign(rest, { x: team.x, y: team.y, edge: team.edge, along: team.along, inside: team.inside, led: team.led, fought: team.fought });
       team.members = team.members.filter((m) => !picked.includes(m));
-      if (team.cargo?.kind === 'object' && !team.members.some((m) => m.kind === 'truck')) {
+      if ((team.cargo?.kind === 'object' && !team.members.some((m) => m.kind === 'truck')) ||
+          (team.cargo?.kind === 'person' && !team.members.some((m) => onFoot(m.kind)))) {
         rest.cargo = team.cargo;
         team.cargo = null;
       }
@@ -227,6 +252,7 @@ export function dismount(sim: Sim, team: Team): void {
   const van = sim.world.workers.find((w) => w.id === team.van);
   if (van) {
     van.lift = -1;
+    van.path = [];
     if (team.aboard) Object.assign(van, { x: team.x, y: team.y, node: team.node, edge: team.edge, along: team.along, path: [] });
   }
   if (team.aboard) team.path = [];

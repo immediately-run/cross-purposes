@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { BALANCE } from '../data/balance.ts';
 import { blocked, FACILITIES, isCheap, priceAt } from '../lib/build.ts';
 import { FACILITY, SITE, siteName, UNIT, unitsText, type Step } from '../lib/describe.ts';
@@ -6,7 +7,8 @@ import type { City } from '../sim/city.ts';
 import { canPay } from '../sim/sim.ts';
 import { NEUTRAL, type Command, type Resource } from '../sim/types.ts';
 import type { View } from '../sim/view.ts';
-import Badge from './Badge.tsx';
+import Action from './Action.tsx';
+import Selection from './Selection.tsx';
 import Cost from './Cost.tsx';
 import Icon from './Icon.tsx';
 
@@ -21,6 +23,7 @@ interface Props {
 }
 
 export default function SiteSheet({ view, city, site, step, send, onDepot, onClose }: Props) {
+  const [detail, setDetail] = useState<'make' | 'convert' | 'send' | null>(null);
   const s = view.sites[site];
   const { kind } = city.sites[site];
   const mine = s.owner === view.me;
@@ -30,23 +33,24 @@ export default function SiteSheet({ view, city, site, step, send, onDepot, onClo
   const inside = view.teams.filter((t) => t.inside === site && t.owner !== view.me);
   const teams = view.teams.filter((t) => t.owner === view.me && t.inside !== site);
   const target = view.mission.sites.includes(site);
-  const owner = s.owner === NEUTRAL ? 'Nobody’s' : mine ? 'Yours' : `Held by ${view.players[s.owner].name}`;
+  const owner = s.owner === NEUTRAL ? 'Neutral' : mine ? 'Yours' : `Held by ${view.players[s.owner].name}`;
+  const resource = kind in view.goods && !s.facility;
+  const supply = step.supply && (target || step.supply.from === site) ? step.supply : null;
 
   return (
-    <section className="sheet" aria-label={siteName(city, site)}>
-      <header>
-        <Badge owner={s.owner} icon={s.facility ?? kind} size={38} solid={s.owner !== NEUTRAL} />
-        <div>
-          <h2>{s.facility ? about.name : siteName(city, site)}</h2>
-          <p>
-            {owner}
-            {!s.seen && !mine && s.owner !== NEUTRAL ? ', last you saw' : ''}. {about.about}
-          </p>
-        </div>
-        <button type="button" className="close" aria-label="Close" onClick={onClose}>
-          <Icon name="close" />
-        </button>
-      </header>
+    <section className="sheet site" aria-label={siteName(city, site)}>
+      <Selection owner={s.owner} kind={s.facility ?? kind} title={s.facility ? about.name : siteName(city, site)}
+        onClose={onClose} status={<>
+          <b>{owner}{!s.seen && !mine ? ' · Last known' : ''}</b> {about.about}
+          {resource && s.seen && ` Stock: ${Math.round(s.stock * 100)}%.`}
+          {s.taking > 0 && ` Capture: ${Math.round(s.taking * 100)}%.`}
+        </>}>
+        {mine && s.facility && <Action icon="build" label="Produce" active={detail === 'make'} onClick={() => setDetail(detail === 'make' ? null : 'make')} />}
+        {mine && !converting && s.facility !== 'hq' && <Action icon="workshop" label="Convert" active={detail === 'convert'} onClick={() => setDetail(detail === 'convert' ? null : 'convert')} />}
+        {mine && resource && <Action icon="route" label="Route" onClick={onDepot} />}
+        {supply && <Action icon="haul" label="Supply" onClick={() => send({ t: 'route', ...supply })} />}
+        <Action icon="rifles" label="Send team" disabled={!teams.length} active={detail === 'send'} onClick={() => setDetail(detail === 'send' ? null : 'send')} />
+      </Selection>
 
       {inside.length > 0 && (
         <p className="notice-line">
@@ -54,13 +58,7 @@ export default function SiteSheet({ view, city, site, step, send, onDepot, onClo
         </p>
       )}
 
-      {step.supply && (target || step.supply.from === site) && (
-        <button type="button" className="btn btn-primary" onClick={() => send({ t: 'route', ...step.supply! })}>
-          Start the supply run
-        </button>
-      )}
-
-      {mine && s.facility && (
+      {detail === 'make' && mine && s.facility && (
         <div className="cards">
           {BALANCE.makes[s.facility].map((unit) => {
             const why = blocked(view, unit);
@@ -90,15 +88,12 @@ export default function SiteSheet({ view, city, site, step, send, onDepot, onClo
         </div>
       )}
 
-      {mine && kind in view.goods && !s.facility && (
+      {mine && resource && (
         <div className="row">
           <span>
             <Icon name="route" size={18} />
             {route ? `Goods go to ${view.sites[route.to].facility === 'hq' ? 'your headquarters' : siteName(city, route.to)}` : 'Nobody collects here yet'}
           </span>
-          <button type="button" className="link" onClick={onDepot}>
-            {route ? 'Change' : 'Choose a depot'}
-          </button>
         </div>
       )}
 
@@ -113,7 +108,7 @@ export default function SiteSheet({ view, city, site, step, send, onDepot, onClo
           </button>
         </div>
       )}
-      {mine && s.facility !== 'hq' && !converting && (
+      {detail === 'convert' && mine && s.facility !== 'hq' && !converting && (
         <>
           <h3>{s.facility ? 'Turn it into something else' : 'Turn it into'}</h3>
           {kind in view.goods && !s.facility && <p className="hint">It will no longer give {(kind as Resource)}.</p>}
@@ -135,13 +130,12 @@ export default function SiteSheet({ view, city, site, step, send, onDepot, onClo
         </>
       )}
 
-      {teams.length > 0 && (
-        <div className="send">
-          <span>Send</span>
+      {detail === 'send' && teams.length > 0 && (
+        <div className="rides">
           {teams.map((t) => (
-            <button key={t.id} type="button" aria-label={`Send ${UNIT[faceOf(t)].name}, ${t.kinds.length}`} onClick={() => send({ t: 'go', team: t.id, node: -1, site })}>
+            <button key={t.id} type="button" className="tool" aria-label={`Send ${unitsText(t.kinds)}`} onClick={() => send({ t: 'go', team: t.id, node: -1, site })}>
               <Icon name={faceOf(t)} size={22} />
-              {t.kinds.length > 1 && <b>{t.kinds.length}</b>}
+              {unitsText(t.kinds)}
             </button>
           ))}
         </div>

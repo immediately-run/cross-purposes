@@ -230,16 +230,23 @@ export function crowdOf(cam: Camera, hills: Hills, view: View, motion: Motion, b
   // Tags go below everybody, and not on top of each other.
   const tags: Array<[number, number]> = [];
   for (const p of placed) {
-    if (p.feet.length > 2) {
-      let [left, right, low] = [Infinity, -Infinity, -Infinity];
-      for (let i = 0; i < p.feet.length; i += 2) {
-        left = Math.min(left, p.feet[i]);
-        right = Math.max(right, p.feet[i]);
-        low = Math.max(low, p.feet[i + 1]);
+    // Follow the drawn van even when it's parked several vehicles back from the junction.
+    if (p.t.ride === 2) {
+      const driver = view.staff.find((w) => w.lift === p.t.id);
+      const pos = driver && bands.drawn.get(driver.id);
+      if (pos) {
+        [p.sx, p.sy] = pos;
+        p.feet = pos;
       }
-      p.tag = [(left + right) / 2, low + 14];
     }
-    for (let i = 0; i < 6 && tags.some((o) => Math.abs(o[0] - p.tag[0]) < 36 && Math.abs(o[1] - p.tag[1]) < 20); i++) p.tag[1] += 20;
+    let [left, right, low] = [Infinity, -Infinity, -Infinity];
+    for (let i = 0; i < p.feet.length; i += 2) {
+      left = Math.min(left, p.feet[i]);
+      right = Math.max(right, p.feet[i]);
+      low = Math.max(low, p.feet[i + 1]);
+    }
+    p.tag = [(left + right) / 2, low + 19];
+    for (let i = 0; i < 6 && tags.some((o) => Math.abs(o[0] - p.tag[0]) < 55 && Math.abs(o[1] - p.tag[1]) < 30); i++) p.tag[1] += 30;
     tags.push(p.tag);
   }
 

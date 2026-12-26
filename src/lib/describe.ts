@@ -185,7 +185,8 @@ export function nextStep(view: View, city: City): Step {
 export const REFUSAL: Record<Refusal, string> = {
   cost: 'Not enough goods', command: 'No command points left. A lieutenant brings four more', teams: 'All six teams are full',
   depots: 'No room for more vans. A depot brings four more', crew: 'Four crews is the most you can have', path: 'There is no way there',
-  vans: 'No van is free',
+  vans: 'No available van. Pick a free van or build one at headquarters.',
+  pickup: 'Pickup cancelled. Choose a team on foot that fits in the truck.',
   place: 'That does not work there', length: 'That is too far', busy: 'Already being done',
 };
 

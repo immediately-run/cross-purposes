@@ -3,6 +3,7 @@
 import { vanLimit } from './commands.ts';
 import { levelOf, placesOf, type Level } from './intel.ts';
 import { hotSite } from './missions.ts';
+import { teamSpeed } from './network.ts';
 import { calmFor, commandLimit, commandUsed, underground, type Sim } from './sim.ts';
 import { NEUTRAL, type Facility, type Goods, type Job, type LinkKind, type Mission, type MissionKind, type Order, type PoolUnit, type Production, type Route, type Stance, type TeamUnit } from './types.ts';
 
@@ -61,6 +62,7 @@ export interface LinkView {
 /** What one of our own vans or crews is doing. */
 export interface OwnWorker {
   id: number;
+  health: number;
   /** Route of a van or job of a crew, or -1. */
   task: number;
   post: number;
@@ -83,6 +85,7 @@ export interface Intel {
 /** Our own teams have more to tell. */
 export interface OwnTeam {
   id: number;
+  speed: number;
   stance: Stance;
   orders: Order[];
   work: number;
@@ -147,13 +150,14 @@ export function viewFor(sim: Sim, me: number): View {
       led: t.led, ride: underground(sim, t) ? 3 : t.aboard ? 2 : t.van >= 0 ? 1 : 0,
     })),
     own: world.teams.filter((t) => t.owner === me).map((t) => ({
-      id: t.id, stance: t.stance, orders: t.orders, work: Math.round(t.work),
+      id: t.id, speed: teamSpeed(sim, t), stance: t.stance, orders: t.orders, work: Math.round(t.work),
     })),
     workers: world.workers.filter((w) => watching || sees.workers.has(w.id)).map((w) => ({
       id: w.id, owner: w.owner, x: Math.round(w.x), y: Math.round(w.y), kind: w.kind, load: w.load > 0 ? 1 : 0,
     })),
     staff: world.workers.filter((w) => w.owner === me).map((w) => ({
-      id: w.id, task: w.kind === 'van' ? w.task : (world.jobs.find((j) => j.crew === w.id)?.id ?? -1), post: w.post, only: w.only, lift: w.lift,
+      id: w.id, health: percent(w.hp / bal.units[w.kind].hp),
+      task: w.kind === 'van' ? w.task : (world.jobs.find((j) => j.crew === w.id)?.id ?? -1), post: w.post, only: w.only, lift: w.lift,
     })),
     sites: world.sites.map((s, i) => {
       const seen = watching || sees.sites[i] === 1;

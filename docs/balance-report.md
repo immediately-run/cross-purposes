@@ -7,7 +7,24 @@ everything else.
 **What this cannot show:** whether people find the game fair or fun. Bots play by fixed rules, and people
 will find plans that they do not.
 
-## Results
+## Transport and selection check, 2026-12-26
+
+`npm run balance` (180 matches): median 21.4 minutes; 87% mission wins, 13% decided by
+the clock, none by elimination. The ride checks in `test/transport.test.ts` cover manual van
+and truck orders. Bots call vans but do not use the new truck pickup order.
+
+`node tools/balance/gates.ts all 108 126000000` exercised every gate on a smaller sample:
+108 four-player games and 108 games per duel pairing or restriction. Mission shares have
+roughly ±10 percentage points of uncertainty. Treat these results as a check for large changes.
+
+- **Outside target:** B-1 (22.2–30.6%, Lifeline highest), B-11 (mission shares at each pace),
+  B-2 (17.6–33.3% by seat), B-3 (three styles in equilibrium), B-4 (50% wins without
+  Breachers, 54.6% without Lieutenants), B-9 (79.6% within 15–30 minutes, median 20.5;
+  9.3% by the clock).
+- **Within target:** remaining B-4 restrictions, B-5, B-6, B-7, B-8 (42.6%), B-10 (0%),
+  B-12 (43.5%), B-13 (50%).
+
+## Earlier results
 
 Commit `89acc0f`. 1,440 matches of four, and 700 duels for each restriction, on seeds that no fitting had seen. SPEC
 asks for 2,700 matches of four; with 1,440 the missions are known to ± 2.7 points instead of ± 2. Duels are matches
