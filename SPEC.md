@@ -387,10 +387,14 @@ An isometric-style view with real depth: ground, houses, people and vehicles are
   unit loses health. With more units in a team each shows fewer people, so that a team fits its street.
 - Everybody walks on their own feet, as far as their steps carry them: in column along the street they came by,
   loosely around a roof, and aiming or on one knee in a fight.
+- **Nobody walks or drives through houses.** Streets are drawn wider than they are where units would not fit, as on a
+  printed map: at least 11.5 m from the middle to the houses, whose fronts are set back. The rules still use
+  the real houses. Whoever waits stands in line along a real street; one team fits on a roof, others wait outside
+  and come out of the door a few at a time.
 - Vehicles follow the street with both axles, swing round when they turn back, queue up, and keep to the
   right when they meet. A loaded van carries its boxes on the roof.
 - People and vehicles are in the owner's colour and larger than life, more so from further away: a person
-  is about 12 pixels high in the district view. From the city view teams become markers.
+  is about 10 pixels high in the district view. From the city view teams become markers.
 - Free zoom, and one button that switches between the whole city and where you were. **City** is the
   planning view, **district** is normal play.
 - A tag below a team shows its number of units, health and star. Tapping the tag or any of its people selects it. Site markers stand on poles over their roofs.

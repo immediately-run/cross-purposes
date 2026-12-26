@@ -6,12 +6,13 @@ import { FLAT, groundX, groundY, NEARER, RISE, shift, type Camera } from './came
 import { baseOf, type Hills } from './hills.ts';
 import { MODELS, type ModelName } from './models.ts';
 import { BRIDGE, GROUND, PLAYER_COLORS, rgb, STREETS } from './palette.ts';
+import { setBack } from './streets.ts';
 import { PER_FIGURE, PER_PATCH, STRETCH, type Crowd } from './units.ts';
 
 const TILE = 420;
 /** Vertex coordinates are stored in quarter metres. */
 const UNIT = 4;
-const WIDTHS = [5, 8, 12, 17];
+const WIDTHS = [8, 12, 15, 19];
 
 /** Longest side of a piece of ground, so that it follows the hills. */
 const PIECE = 60;
@@ -238,9 +239,10 @@ export function createScene(canvas: HTMLCanvasElement, city: City, hills: Hills)
     return p;
   };
 
+  const rings = setBack(city);
   const start = () => {
     const ground = groundMesh(city, hills);
-    const houses = houseMesh(city, hills);
+    const houses = houseMesh(city, hills, rings);
     const flat = program(FLAT_VERTEX, FLAT_FRAGMENT);
     const house = program(HOUSE_VERTEX, HOUSE_FRAGMENT);
     const unit = program(UNIT_VERTEX, UNIT_FRAGMENT);
@@ -561,7 +563,7 @@ function groundMesh(city: City, hills: Hills): Mesh {
   return { vertices, indices: new Uint32Array(indices) };
 }
 
-function houseMesh(city: City, hills: Hills): Mesh & { tiles: Array<{ x: number; y: number; from: number; count: number }> } {
+function houseMesh(city: City, hills: Hills, rings: number[][]): Mesh & { tiles: Array<{ x: number; y: number; from: number; count: number }> } {
   const byTile = new Map<number, number[]>();
   const wide = Math.ceil(city.width / TILE);
   const { buildings } = city.file;
@@ -577,8 +579,10 @@ function houseMesh(city: City, hills: Hills): Mesh & { tiles: Array<{ x: number;
     const from = indices.length;
     for (const i of list) {
       const [height, block, flag] = buildings[i];
-      const ring = unpack(buildings[i], 3);
-      const { floor, foot } = baseOf(hills, ring);
+      const ring = rings[i];
+      if (ring.length < 6) continue;
+      // Roofs stay where they are although the walls have moved.
+      const { floor, foot } = baseOf(hills, unpack(buildings[i], 3));
       const top = floor + height;
       const variation = ((i * 7919) % 97) / 97;
       const special = flag === 1 ? 255 : 0;

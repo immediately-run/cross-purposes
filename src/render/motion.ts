@@ -1,6 +1,7 @@
 // The host tells us where things are a few times a second; this fills in the frames between.
 import type { City } from '../sim/city.ts';
 import type { View } from '../sim/view.ts';
+import { wayAlong } from './streets.ts';
 
 interface Track {
   fromX: number;
@@ -16,12 +17,12 @@ interface Track {
   moved: number;
   /** Where it has been, x and y, the latest at the end; whoever comes behind goes the same way. */
   trail: number[];
-  /** Whether its direction is known: not before its first step in sight. */
+  /** Whether its direction is known: not in its first moment in sight. */
   sure: boolean;
 }
 
 /** How long a trail is kept, in metres, and how far apart its points are. */
-const TRAIL = 260;
+const TRAIL = 330;
 const GAP = 3;
 
 export interface Pose {
@@ -31,6 +32,15 @@ export interface Pose {
   fy: number;
   moving: boolean;
   sure: boolean;
+}
+
+/** The direction in which a trail ends. */
+function facing(trail: number[]): [number, number] {
+  const n = trail.length;
+  if (n < 4) return [0.6, 0.8];
+  const [dx, dy] = [trail[n - 2] - trail[n - 4], trail[n - 1] - trail[n - 3]];
+  const d = Math.sqrt(dx * dx + dy * dy) || 1;
+  return [dx / d, dy / d];
 }
 
 export class Motion {
@@ -59,11 +69,13 @@ export class Motion {
         // Small steps say little about the direction.
         const turn = at !== null && !jump && d > 1.5;
         const first = turn && !old!.sure;
-        const face = turn ? [(m.x - at.x) / d, (m.y - at.y) / d] : [old?.faceX ?? 0.6, old?.faceY ?? 0.8];
+        // Whoever comes into sight walking came by the street behind them; whoever stands there waits along any of them.
+        const trail = jump ? this.came(m.x, m.y, null, 'kinds' in m ? 1 : 0) : first ? this.came(at.x, at.y, [(at.x - m.x) / d, (at.y - m.y) / d], 0) : old!.trail;
+        const face = turn ? [(m.x - at.x) / d, (m.y - at.y) / d] : jump ? facing(trail) : [old!.faceX, old!.faceY];
         next.set(m.id, {
           fromX: jump ? m.x : at.x, fromY: jump ? m.y : at.y, toX: m.x, toY: m.y,
-          wasX: at && !first ? at.fx : face[0], wasY: at && !first ? at.fy : face[1], faceX: face[0], faceY: face[1],
-          moved: turn ? now : (old?.moved ?? -1e6), trail: jump ? [] : old!.trail, sure: turn || (!jump && old!.sure),
+          wasX: at && !first && !jump ? at.fx : face[0], wasY: at && !first && !jump ? at.fy : face[1], faceX: face[0], faceY: face[1],
+          moved: turn ? now : (old?.moved ?? -1e6), trail, sure: !jump,
         });
       }
     }
@@ -71,6 +83,14 @@ export class Motion {
     this.since = now;
     // Follow the real rhythm of the messages, evened out.
     if (gap > 40 && gap < 1000) this.span += (gap * 1.1 - this.span) * 0.15;
+  }
+
+  /** A trail that ends here, along the streets. */
+  private came(x: number, y: number, back: [number, number] | null, choice: number): number[] {
+    const way = wayAlong(this.city, x, y, TRAIL, back, choice);
+    const out: number[] = [];
+    for (let i = way.length - 2; i >= 0; i -= 2) out.push(way[i], way[i + 1]);
+    return out;
   }
 
   private pose(t: Track, now: number): Pose {
@@ -96,7 +116,7 @@ export class Motion {
       const n = t.trail.length;
       if (n > 0 && (t.trail[n - 2] - x) ** 2 + (t.trail[n - 1] - y) ** 2 < GAP * GAP) continue;
       t.trail.push(x, y);
-      if (n > (TRAIL / GAP) * 2.4) t.trail.splice(0, n >> 2);
+      if (n > (TRAIL / GAP) * 3) t.trail.splice(0, n >> 2);
     }
   }
 

@@ -259,7 +259,7 @@ export class Stage {
       return;
     }
     this.motion.follow(now);
-    this.placed = placeTeams(cam, this.hills, this.view, this.motion, now);
+    this.placed = placeTeams(cam, this.hills, this.view, this.motion, this.bands, now);
     const crowd = crowdOf(cam, this.hills, this.view, this.motion, this.bands, this.placed, now);
     this.scene?.draw(cam, crowd);
     drawOverlay(this.ctx, city, cam, { view: this.view, motion: this.motion, hills: this.hills, placed: this.placed, vans: this.bands.drawn, covers: crowd?.covers ?? [], marks: this.marks, ...this.highlights }, now);

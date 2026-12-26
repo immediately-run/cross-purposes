@@ -6,6 +6,7 @@ import type { Camera } from '../src/render/camera.ts';
 import type { Hills } from '../src/render/hills.ts';
 import { MODELS, type ModelName } from '../src/render/models.ts';
 import { Motion } from '../src/render/motion.ts';
+import { setBack } from '../src/render/streets.ts';
 import { crowdOf, PER_FIGURE, placeTeams, tall } from '../src/render/units.ts';
 import { city } from './helpers.ts';
 
@@ -23,7 +24,7 @@ function film(seconds: number, viewAt: (s: number) => object): Array<Map<ModelNa
     const now = 1000 + i * 25;
     if (i % 8 === 0) motion.update((view = { teams: [], workers: [], ...viewAt(i / 40) } as unknown as View), now);
     motion.follow(now);
-    const crowd = crowdOf(cam, hills, view, motion, bands, placeTeams(cam, hills, view, motion, now), now)!;
+    const crowd = crowdOf(cam, hills, view, motion, bands, placeTeams(cam, hills, view, motion, bands, now), now)!;
     out.push(new Map([...crowd.figures].map(([name, list]) =>
       [name, Array.from({ length: list.length / PER_FIGURE }, (_, n) => ({ x: list[n * PER_FIGURE], y: list[n * PER_FIGURE + 1], fx: list[n * PER_FIGURE + 3], fy: list[n * PER_FIGURE + 4] }))])));
   }
@@ -100,4 +101,31 @@ test('every model has sound corners and normals', () => {
     assert.ok(m.indices.length > 0 && m.indices.every((i) => i < m.vertices.length / 8), name);
     for (let i = 0; i < m.vertices.length; i += 8) assert.ok(Math.abs(Math.hypot(m.vertices[i + 3], m.vertices[i + 4], m.vertices[i + 5]) - 1) < 1e-3, `${name}: normal ${i / 8}`);
   }
+});
+
+test('whoever waits by a place stands in the street, not in the houses around it', () => {
+  const houses = setBack(city).filter((r) => r.length > 0).map((ring) => {
+    const [xs, ys] = [ring.filter((_, i) => i % 2 === 0), ring.filter((_, i) => i % 2 === 1)];
+    return { ring, left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), low: Math.max(...ys) };
+  });
+  const indoors = ({ x, y }: Figure) => houses.some(({ ring, left, right, top, low }) => {
+    if (x < left || x > right || y < top || y > low) return false;
+    let odd = false;
+    for (let i = 0, j = ring.length - 2; i < ring.length; j = i, i += 2) {
+      if (ring[i + 1] > y !== ring[j + 1] > y && x < ((ring[j] - ring[i]) * (y - ring[i + 1])) / (ring[j + 1] - ring[i + 1]) + ring[i]) odd = !odd;
+    }
+    return odd;
+  });
+  let [all, wrong] = [0, 0];
+  for (const site of city.sites) {
+    const at = city.nodes[site.node];
+    // As at the start of a match: nobody has been seen to move yet.
+    const last = film(0.5, () => ({ workers: [1, 2, 3, 4].map((id) => van(id, at)), teams: [team(['rifles', 'rifles'], [100, 100], at)] })).at(-1)!;
+    for (const f of [...last.values()].flat()) {
+      if (f.x < 60 || f.y < 60 || f.x > city.width - 60 || f.y > city.height - 60) continue;
+      all++;
+      if (indoors(f)) wrong++;
+    }
+  }
+  assert.ok(all > 1000 && wrong / all < 0.02, `${wrong} of ${all} stand in houses`);
 });
