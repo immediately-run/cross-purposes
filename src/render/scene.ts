@@ -6,7 +6,7 @@ import { FLAT, groundX, groundY, NEARER, RISE, shift, type Camera } from './came
 import { baseOf, type Hills } from './hills.ts';
 import { MODELS, type ModelName } from './models.ts';
 import { BRIDGE, GROUND, PLAYER_COLORS, rgb, STREETS } from './palette.ts';
-import { PER_FIGURE, STRETCH, type Crowd } from './units.ts';
+import { PER_FIGURE, PER_PATCH, STRETCH, type Crowd } from './units.ts';
 
 const TILE = 420;
 /** Vertex coordinates are stored in quarter metres. */
@@ -54,7 +54,7 @@ void main() {
   color = vec4(v_color.rgb + 0.055 * line, 1.0);
 }`;
 
-/** Figures: colours by what they are made of, legs that walk, and a plain shape for the hidden parts. */
+/** People and vehicles: colours by what they are made of, and legs with hips and knees. */
 const UNIT_VERTEX = `#version 300 es
 in vec3 a_at;
 in vec3 a_normal;
@@ -62,35 +62,117 @@ in vec2 a_part;
 in vec3 a_place;
 in vec3 a_way;
 in vec4 a_team;
-/** 0 the figure, 1 a plain shape, 2 a dark rim around it. */
+in vec3 a_pose;
+/** 0 the figure, 1 a dark rim around it. */
 uniform int u_pass;
-out vec4 v_color;
+out vec3 v_color;
+out vec3 v_normal;
+/** How much it shines, and how much it glows by itself. */
+flat out vec2 v_shine;
+out float v_low;
 ${PROJECT}
+vec2 turn(vec2 p, float a) { return vec2(p.x * cos(a) - p.y * sin(a), p.y * cos(a) + p.x * sin(a)); }
+const vec3 STUFF[16] = vec3[16](vec3(0.0), vec3(0.0), vec3(0.88, 0.67, 0.53), vec3(0.10, 0.10, 0.13), vec3(0.52, 0.55, 0.62), vec3(0.88, 0.89, 0.94),
+  vec3(0.93, 0.70, 0.30), vec3(0.98, 0.50, 0.15), vec3(0.33, 0.37, 0.40), vec3(0.76, 0.66, 0.50), vec3(0.17, 0.20, 0.36), vec3(0.09, 0.15, 0.24),
+  vec3(1.0, 0.95, 0.78), vec3(1.0, 0.16, 0.12), vec3(0.42, 0.28, 0.19), vec3(0.47, 0.47, 0.40));
 void main() {
   vec3 p = a_at;
-  float swing = sin(a_team.w) * (abs(a_part.y) > 1.5 ? 0.45 : 0.75) * sign(a_part.y) * (a_team.w > 0.0 ? 1.0 : 0.0);
-  float pivot = abs(a_part.y) > 1.5 ? 0.74 : 0.46;
-  if (u_pass == 2) p += a_normal * 0.034;
-  if (a_part.y != 0.0) p.y += (pivot - p.z) * swing;
+  vec3 n = a_normal;
+  int part = int(a_part.y + 0.5);
+  float gait = a_pose.x;
+  float kneel = a_pose.z;
+  if (part >= 1 && part <= 4) {
+    bool left = part <= 2;
+    float s = a_team.w + (left ? 0.0 : 3.14159);
+    float hip = mix(0.45 * gait * sin(s), left ? 1.45 : 0.0, kneel);
+    float knee = mix(gait * (0.1 + 0.95 * max(0.0, cos(s))), left ? 1.45 : 1.5, kneel);
+    if (part == 2 || part == 4) {
+      p.yz = turn(p.yz - vec2(0.0, 0.27), -knee) + vec2(0.0, 0.27);
+      n.yz = turn(n.yz, -knee);
+    }
+    p.yz = turn(p.yz - vec2(0.0, 0.5), hip) + vec2(0.0, 0.5);
+    n.yz = turn(n.yz, hip);
+  } else if (part >= 6) {
+    float swing = 0.5 * gait * sin(a_team.w + (part == 6 ? 3.14159 : 0.0));
+    p.yz = turn(p.yz - vec2(0.0, 0.77), swing) + vec2(0.0, 0.77);
+    n.yz = turn(n.yz, swing);
+  } else if (part == 5) p.z += 0.13 * a_pose.y;
+  // Up and down with every step, and leaning into the walk.
+  p.z += gait * 0.022 * (cos(2.0 * a_team.w) - 1.0) - kneel * 0.235;
+  p.y += gait * 0.06 * max(0.0, p.z - 0.45);
+  if (u_pass == 1) p += n * 0.026;
   vec2 right = vec2(-a_way.y, a_way.x);
   vec3 world = vec3(right * p.x + a_way.xy * p.y, p.z * ${STRETCH.toFixed(2)}) * a_way.z;
-  vec3 normal = vec3(right * a_normal.x + a_way.xy * a_normal.y, a_normal.z);
+  v_normal = vec3(right * n.x + a_way.xy * n.y, n.z);
   int m = int(a_part.x + 0.5);
-  vec3 c = m == 0 ? a_team.rgb : m == 1 ? a_team.rgb * 0.42 : m == 2 ? vec3(0.86, 0.67, 0.54) : m == 3 ? vec3(0.11, 0.11, 0.15)
-    : m == 4 ? vec3(0.55, 0.57, 0.64) : m == 5 ? vec3(0.86, 0.87, 0.93) : m == 6 ? vec3(0.98, 0.78, 0.30)
-    : m == 7 ? vec3(0.98, 0.52, 0.18) : m == 8 ? vec3(0.30, 0.33, 0.38)
-    : m == 9 ? vec3(0.80, 0.72, 0.60) : vec3(0.20, 0.22, 0.36);
-  float light = 0.62 + 0.42 * max(0.0, dot(normal, normalize(vec3(-0.45, 0.45, 0.8))));
-  v_color = u_pass == 1 ? vec4(mix(a_team.rgb, vec3(1.0), 0.15), 0.45) : u_pass == 2 ? vec4(0.03, 0.03, 0.06, 1.0) : vec4(c * light, 1.0);
+  v_color = m == 0 ? a_team.rgb : m == 1 ? a_team.rgb * 0.45 : STUFF[m];
+  v_shine = vec2(m == 11 ? 1.0 : m == 0 || m == 4 || m == 5 ? 0.3 : 0.08, m == 12 || m == 13 ? 1.0 : 0.0);
+  v_low = p.z;
   // A little towards the eye, so that nobody sinks into the wall they walk along.
-  gl_Position = project(a_place + world, u_pass == 2 ? 1.0 : 5.0);
+  gl_Position = project(a_place + world, u_pass == 1 ? 1.0 : 5.0);
 }`;
 
 const UNIT_FRAGMENT = `#version 300 es
 precision mediump float;
-in vec4 v_color;
+in vec3 v_color;
+in vec3 v_normal;
+flat in vec2 v_shine;
+in float v_low;
+uniform highp int u_pass;
+uniform float u_alpha;
 out vec4 color;
-void main() { color = v_color; }`;
+const vec3 EYE = vec3(0.0, ${NEARER[0].toFixed(4)}, ${Math.sin((50 * Math.PI) / 180).toFixed(4)});
+const vec3 SUN = vec3(-0.46, 0.38, 0.80);
+void main() {
+  if (u_pass == 1) {
+    color = vec4(0.03, 0.03, 0.055, 1.0);
+    return;
+  }
+  vec3 n = normalize(v_normal);
+  if (dot(n, EYE) < 0.0) n = -n;
+  // Light from the north-west as on the houses, a sky that is a little blue, and darker towards the feet.
+  float sun = max(0.0, dot(n, SUN));
+  vec3 light = vec3(0.98, 0.92, 0.84) * sun * 0.72 + mix(vec3(0.30, 0.28, 0.36), vec3(0.56, 0.58, 0.68), n.z * 0.5 + 0.5);
+  light *= mix(0.68, 1.0, smoothstep(0.0, 0.45, v_low));
+  float edge = 1.0 - max(0.0, dot(n, EYE));
+  float glint = pow(max(0.0, dot(n, normalize(SUN + EYE))), 24.0);
+  vec3 c = v_color * light + vec3(0.75, 0.82, 1.0) * (glint * v_shine.x * 0.8 + edge * edge * edge * 0.22);
+  color = vec4(mix(c, v_color * 1.15, v_shine.y), u_alpha);
+}`;
+
+/** Everything as far away as can be. */
+const AWAY_VERTEX = `#version 300 es
+void main() { gl_Position = vec4(vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0), 1.0, 1.0); }`;
+const AWAY_FRAGMENT = `#version 300 es
+precision mediump float;
+out vec4 color;
+void main() { color = vec4(0.0); }`;
+
+/** Soft patches on the ground: shadows under everybody, headlights ahead of vehicles. */
+const PATCH_VERTEX = `#version 300 es
+in vec2 a_corner;
+in vec3 a_place;
+in vec4 a_way;
+in vec4 a_light;
+out vec2 v_at;
+out vec4 v_light;
+${PROJECT}
+void main() {
+  vec2 right = vec2(-a_way.y, a_way.x);
+  gl_Position = project(a_place + vec3(a_way.xy * a_corner.y * a_way.z + right * a_corner.x * a_way.w, 0.0), 3.0);
+  v_at = a_corner;
+  v_light = a_light;
+}`;
+
+const PATCH_FRAGMENT = `#version 300 es
+precision mediump float;
+in vec2 v_at;
+in vec4 v_light;
+out vec4 color;
+void main() {
+  float soft = max(0.0, 1.0 - dot(v_at, v_at));
+  color = v_light * soft * (v_light.a > 0.0 ? min(1.0, soft * 2.0) : soft);
+}`;
 
 const HOUSE_VERTEX = `#version 300 es
 in vec3 a_at;
@@ -162,6 +244,8 @@ export function createScene(canvas: HTMLCanvasElement, city: City, hills: Hills)
     const flat = program(FLAT_VERTEX, FLAT_FRAGMENT);
     const house = program(HOUSE_VERTEX, HOUSE_FRAGMENT);
     const unit = program(UNIT_VERTEX, UNIT_FRAGMENT);
+    const away = program(AWAY_VERTEX, AWAY_FRAGMENT);
+    const patch = program(PATCH_VERTEX, PATCH_FRAGMENT);
 
     const buffers = (vertices: ArrayBuffer, indices: Uint32Array) => {
       const vao = gl.createVertexArray();
@@ -195,11 +279,20 @@ export function createScene(canvas: HTMLCanvasElement, city: City, hills: Hills)
       attribute(unit, 'a_part', 2, gl.FLOAT, false, 32, 24);
       const places = gl.createBuffer();
       gl.bindBuffer(gl.ARRAY_BUFFER, places);
-      for (const [attr, size, offset] of [['a_place', 3, 0], ['a_way', 3, 12], ['a_team', 4, 24]] as const) {
+      for (const [attr, size, offset] of [['a_place', 3, 0], ['a_way', 3, 12], ['a_team', 4, 24], ['a_pose', 3, 40]] as const) {
         attribute(unit, attr, size, gl.FLOAT, false, PER_FIGURE * 4, offset);
         gl.vertexAttribDivisor(gl.getAttribLocation(unit, attr), 1);
       }
       models.set(name, { array, places, count: model.indices.length });
+    }
+
+    const patchArray = buffers(new Float32Array([-1, -1, 1, -1, 1, 1, -1, 1]).buffer, new Uint32Array([0, 1, 2, 0, 2, 3]));
+    attribute(patch, 'a_corner', 2, gl.FLOAT, false, 8, 0);
+    const patches = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, patches);
+    for (const [attr, size, offset] of [['a_place', 3, 0], ['a_way', 4, 12], ['a_light', 4, 28]] as const) {
+      attribute(patch, attr, size, gl.FLOAT, false, PER_PATCH * 4, offset);
+      gl.vertexAttribDivisor(gl.getAttribLocation(patch, attr), 1);
     }
 
     const blocks = gl.createTexture();
@@ -208,11 +301,12 @@ export function createScene(canvas: HTMLCanvasElement, city: City, hills: Hills)
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     const at = (p: WebGLProgram, name: string) => gl.getUniformLocation(p, name);
     return {
-      flat, house, unit, models, groundArray, houseArray, groundCount: ground.indices.length, tiles: houses.tiles,
+      flat, house, unit, away, patch, patchArray, patches, models, groundArray, houseArray, groundCount: ground.indices.length, tiles: houses.tiles,
       triangles: (ground.indices.length + houses.indices.length) / 3,
       flatView: at(flat, 'u_view'), flatShift: at(flat, 'u_shift'),
       houseView: at(house, 'u_view'), houseShift: at(house, 'u_shift'), detail: at(house, 'u_detail'),
-      unitView: at(unit, 'u_view'), unitShift: at(unit, 'u_shift'), pass: at(unit, 'u_pass'),
+      unitView: at(unit, 'u_view'), unitShift: at(unit, 'u_shift'), pass: at(unit, 'u_pass'), alpha: at(unit, 'u_alpha'),
+      patchView: at(patch, 'u_view'), patchShift: at(patch, 'u_shift'),
     };
   };
 
@@ -298,39 +392,66 @@ export function createScene(canvas: HTMLCanvasElement, city: City, hills: Hills)
       }
       if (!crowd) return;
 
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+      gl.depthMask(false);
+      gl.useProgram(ready.patch);
+      gl.uniform4f(ready.patchView, ...view);
+      gl.uniform2f(ready.patchShift, ...shift(cam));
+      gl.bindBuffer(gl.ARRAY_BUFFER, ready.patches);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(crowd.patches), gl.DYNAMIC_DRAW);
+      gl.bindVertexArray(ready.patchArray);
+      gl.drawElementsInstanced(gl.TRIANGLES, 6, gl.UNSIGNED_INT, 0, crowd.patches.length / PER_PATCH);
+      gl.disable(gl.BLEND);
+
       gl.useProgram(ready.unit);
       gl.uniform4f(ready.unitView, ...view);
       gl.uniform2f(ready.unitShift, ...shift(cam));
-      const lists = [...crowd].map(([name, list]) => {
+      gl.uniform1f(ready.alpha, 1);
+      const lists = [...crowd.figures].map(([name, list]) => {
         const model = ready.models.get(name)!;
         gl.bindBuffer(gl.ARRAY_BUFFER, model.places);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(list), gl.DYNAMIC_DRAW);
         return { ...model, copies: list.length / PER_FIGURE };
       });
-      const all = () => {
+      const all = (pass: 0 | 1) => {
+        gl.uniform1i(ready.pass, pass);
         for (const m of lists) {
           gl.bindVertexArray(m.array);
           gl.drawElementsInstanced(gl.TRIANGLES, m.count, gl.UNSIGNED_INT, 0, m.copies);
         }
       };
-      // First what is behind houses, as a see-through shape in the team's colour, each point once.
+      // Find out where somebody is behind a house, and forget how near the house is there.
       gl.enable(gl.STENCIL_TEST);
-      gl.stencilFunc(gl.EQUAL, 0, 255);
-      gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
+      gl.stencilFunc(gl.ALWAYS, 1, 255);
+      gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+      gl.colorMask(false, false, false, false);
+      gl.depthFunc(gl.GREATER);
+      all(0);
+      gl.stencilFunc(gl.EQUAL, 1, 255);
+      gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+      gl.depthFunc(gl.ALWAYS);
+      gl.depthMask(true);
+      gl.useProgram(ready.away);
+      gl.bindVertexArray(null);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      // Whoever is hidden is drawn like everybody else, only fainter: first the depth alone, so that each point counts once.
+      gl.useProgram(ready.unit);
+      gl.depthFunc(gl.LESS);
+      all(0);
+      gl.colorMask(true, true, true, true);
+      gl.depthFunc(gl.EQUAL);
       gl.enable(gl.BLEND);
       gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-      gl.depthFunc(gl.GREATER);
-      gl.depthMask(false);
-      gl.uniform1i(ready.pass, 1);
-      all();
-      gl.disable(gl.STENCIL_TEST);
+      gl.uniform1f(ready.alpha, 0.55);
+      all(0);
       gl.disable(gl.BLEND);
+      gl.uniform1f(ready.alpha, 1);
       gl.depthFunc(gl.LESS);
-      gl.depthMask(true);
-      gl.uniform1i(ready.pass, 2);
-      all();
-      gl.uniform1i(ready.pass, 0);
-      all();
+      gl.stencilFunc(gl.EQUAL, 0, 255);
+      all(1);
+      all(0);
+      gl.disable(gl.STENCIL_TEST);
     },
     dispose() {
       canvas.removeEventListener('webglcontextlost', lost);

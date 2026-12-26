@@ -14,7 +14,15 @@ interface Track {
   faceY: number;
   /** When it last moved. */
   moved: number;
+  /** Where it has been, x and y, the latest at the end; whoever comes behind goes the same way. */
+  trail: number[];
+  /** Whether its direction is known: not before its first step in sight. */
+  sure: boolean;
 }
+
+/** How long a trail is kept, in metres, and how far apart its points are. */
+const TRAIL = 260;
+const GAP = 3;
 
 export interface Pose {
   x: number;
@@ -22,6 +30,7 @@ export interface Pose {
   fx: number;
   fy: number;
   moving: boolean;
+  sure: boolean;
 }
 
 export class Motion {
@@ -48,11 +57,13 @@ export class Motion {
         // Whoever comes into sight, or has been away for long, does not fly across the map.
         const jump = !at || (d > 300 && !('ride' in m && m.ride === 3));
         // Small steps say little about the direction.
-        const turn = at && !jump && d > 1.5;
+        const turn = at !== null && !jump && d > 1.5;
+        const first = turn && !old!.sure;
+        const face = turn ? [(m.x - at.x) / d, (m.y - at.y) / d] : [old?.faceX ?? 0.6, old?.faceY ?? 0.8];
         next.set(m.id, {
           fromX: jump ? m.x : at.x, fromY: jump ? m.y : at.y, toX: m.x, toY: m.y,
-          wasX: at?.fx ?? 0.6, wasY: at?.fy ?? 0.8, faceX: turn ? (m.x - at.x) / d : (old?.faceX ?? 0.6), faceY: turn ? (m.y - at.y) / d : (old?.faceY ?? 0.8),
-          moved: turn ? now : (old?.moved ?? -1e6),
+          wasX: at && !first ? at.fx : face[0], wasY: at && !first ? at.fy : face[1], faceX: face[0], faceY: face[1],
+          moved: turn ? now : (old?.moved ?? -1e6), trail: jump ? [] : old!.trail, sure: turn || (!jump && old!.sure),
         });
       }
     }
@@ -69,13 +80,44 @@ export class Motion {
     const long = Math.sqrt(fx * fx + fy * fy);
     return {
       x: t.fromX + (t.toX - t.fromX) * k, y: t.fromY + (t.toY - t.fromY) * k,
-      fx: long > 0.05 ? fx / long : t.faceX, fy: long > 0.05 ? fy / long : t.faceY, moving: now - t.moved < 500,
+      fx: long > 0.05 ? fx / long : t.faceX, fy: long > 0.05 ? fy / long : t.faceY, moving: now - t.moved < 500, sure: t.sure,
     };
   }
 
   at(id: number, now: number): Pose | null {
     const t = this.tracks.get(id);
     return t ? this.pose(t, now) : null;
+  }
+
+  /** Once a picture: note where everybody is by now. */
+  follow(now: number): void {
+    for (const t of this.tracks.values()) {
+      const { x, y } = this.pose(t, now);
+      const n = t.trail.length;
+      if (n > 0 && (t.trail[n - 2] - x) ** 2 + (t.trail[n - 1] - y) ** 2 < GAP * GAP) continue;
+      t.trail.push(x, y);
+      if (n > (TRAIL / GAP) * 2.4) t.trail.splice(0, n >> 2);
+    }
+  }
+
+  /** The place `back` metres behind somebody on the way they came; straight on from there if it is not known. */
+  behind(id: number, now: number, back: number): [x: number, y: number] {
+    const t = this.tracks.get(id);
+    if (!t) return [0, 0];
+    const at = this.pose(t, now);
+    let { x, y } = at;
+    let [dx, dy] = [-at.fx, -at.fy];
+    let left = back;
+    for (let i = t.trail.length - 2; i >= 0 && left > 0; i -= 2) {
+      const [px, py] = [t.trail[i], t.trail[i + 1]];
+      const d = Math.sqrt((px - x) ** 2 + (py - y) ** 2);
+      if (d < 0.01) continue;
+      [dx, dy] = [(px - x) / d, (py - y) / d];
+      if (d >= left) return [x + dx * left, y + dy * left];
+      left -= d;
+      [x, y] = [px, py];
+    }
+    return [x + dx * left, y + dy * left];
   }
 
   /** Where the marker of a site is. */

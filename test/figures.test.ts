@@ -1,0 +1,103 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type { View } from '../src/sim/view.ts';
+import { Bands, roster } from '../src/render/band.ts';
+import type { Camera } from '../src/render/camera.ts';
+import type { Hills } from '../src/render/hills.ts';
+import { MODELS, type ModelName } from '../src/render/models.ts';
+import { Motion } from '../src/render/motion.ts';
+import { crowdOf, PER_FIGURE, placeTeams, tall } from '../src/render/units.ts';
+import { city } from './helpers.ts';
+
+const cam: Camera = { x: 0, y: 0, zoom: 0.85, width: 4000, height: 4000, top: 0, bottom: 0, right: 0 };
+const hills: Hills = { at: () => 0, roofs: city.sites.map(() => 0) };
+type Figure = { x: number; y: number; fx: number; fy: number };
+type Point = [x: number, y: number];
+
+/** Plays some seconds of movement and gives every picture: 40 a second, with news from the host 5 times a second. */
+function film(seconds: number, viewAt: (s: number) => object): Array<Map<ModelName, Figure[]>> {
+  const [motion, bands] = [new Motion(city), new Bands()];
+  const out: Array<Map<ModelName, Figure[]>> = [];
+  let view!: View;
+  for (let i = 0; i < seconds * 40; i++) {
+    const now = 1000 + i * 25;
+    if (i % 8 === 0) motion.update((view = { teams: [], workers: [], ...viewAt(i / 40) } as unknown as View), now);
+    motion.follow(now);
+    const crowd = crowdOf(cam, hills, view, motion, bands, placeTeams(cam, hills, view, motion, now), now)!;
+    out.push(new Map([...crowd.figures].map(([name, list]) =>
+      [name, Array.from({ length: list.length / PER_FIGURE }, (_, n) => ({ x: list[n * PER_FIGURE], y: list[n * PER_FIGURE + 1], fx: list[n * PER_FIGURE + 3], fy: list[n * PER_FIGURE + 4] }))])));
+  }
+  return out;
+}
+
+/** Along a way at so many metres a second. */
+const along = (way: Point[], metres: number): { x: number; y: number } => {
+  let left = metres;
+  for (let i = 1; i < way.length; i++) {
+    const [[ax, ay], [bx, by]] = [way[i - 1], way[i]];
+    const d = Math.hypot(bx - ax, by - ay);
+    if (left <= d) return { x: ax + ((bx - ax) * left) / d, y: ay + ((by - ay) * left) / d };
+    left -= d;
+  }
+  return { x: way.at(-1)![0], y: way.at(-1)![1] };
+};
+const van = (id: number, at: { x: number; y: number }) => ({ id, owner: 0, kind: 'van', load: 0, ...at });
+const team = (kinds: string[], health: number[], at: { x: number; y: number }) => ({ id: 7, owner: 0, kinds, health, inside: -1, fighting: false, cargo: 0, led: 0, ride: 0, ...at });
+const angle = (a: Figure, b: Figure) => Math.acos(Math.max(-1, Math.min(1, a.fx * b.fx + a.fy * b.fy)));
+
+test('a unit is a band that gets smaller as it is hurt, but never vanishes', () => {
+  const count = (hp: number) => roster({ kinds: ['rifles'], health: [hp], cargo: 0 }).length;
+  assert.equal(count(100), 12);
+  assert.ok(count(50) < 12 && count(50) > 3);
+  assert.equal(count(1), 1);
+  const six = roster({ kinds: Array(6).fill('rifles'), health: Array(6).fill(100), cargo: 0 }).length;
+  assert.ok(six > 12 && six <= 36, `${six} people in a full team`);
+});
+
+test('vehicles turn corners and turn back smoothly, and stay on the way they came', () => {
+  const way: Point[] = [[0, 0], [200, 0], [200, 160], [200, -100]];
+  const pictures = film(24, (s) => ({ workers: [van(1, along(way, s * 20))] }));
+  // Which way somebody faces is known from their first step.
+  pictures.slice(1).forEach((p, i) => {
+    if (i < 10) return;
+    const [was, is] = [pictures[i].get('van')![0], p.get('van')![0]];
+    assert.ok(Math.hypot(is.x - was.x, is.y - was.y) < 3, `jumps at ${i / 40} s`);
+    assert.ok(angle(was, is) < 0.2, `flips at ${i / 40} s`);
+    const off = Math.min(Math.abs(is.y), Math.abs(is.x - 200));
+    assert.ok(off < 8, `${off} m off the street at ${i / 40} s`);
+  });
+});
+
+test('vans that meet pass each other, and those on the same way keep their distance', () => {
+  const near = (p: Map<ModelName, Figure[]>) => Math.hypot(p.get('van')![0].x - p.get('van')![1].x, p.get('van')![0].y - p.get('van')![1].y);
+  const size = tall(cam);
+  const meet = film(12, (s) => ({ workers: [van(1, { x: s * 20, y: 0 }), van(2, { x: 240 - s * 20, y: 0 })] }));
+  assert.ok(Math.min(...meet.map(near)) > 0.6 * size, 'they drive through each other');
+  const corner = film(12, (s) => ({ workers: [van(1, along([[0, 0], [120, 0], [120, 120]], s * 20)), van(2, along([[120, 120], [120, 0], [0, 0]], s * 20))] }));
+  assert.ok(Math.min(...corner.map(near)) > 0.5 * size, 'they drive through each other at a corner');
+  const follow = film(12, (s) => ({ workers: [van(1, { x: s * 20, y: 0 }), van(2, { x: s * 20 - 2, y: 0 })] }));
+  assert.ok(Math.min(...follow.slice(200).map(near)) > 1.3 * size, 'they drive inside each other');
+});
+
+test('a band goes round a corner in the street and nobody jumps', () => {
+  const way: Point[] = [[0, 0], [200, 0], [200, 200]];
+  const pictures = film(40, (s) => ({ teams: [team(['rifles', 'breachers'], [100, 100], along(way, s * 9))] }));
+  const of = (p: Map<ModelName, Figure[]>) => [...p.values()].flat();
+  // Which way somebody faces is known from their first step.
+  pictures.slice(1).forEach((p, i) => {
+    if (i < 10) return;
+    const [was, is] = [of(pictures[i]), of(p)];
+    assert.equal(is.length, was.length);
+    is.forEach((f, n) => {
+      assert.ok(Math.hypot(f.x - was[n].x, f.y - was[n].y) < 1.5, `somebody jumps at ${i / 40} s`);
+      if (i > 200) assert.ok(Math.min(Math.abs(f.y), Math.abs(f.x - 200)) < 0.9 * tall(cam), `somebody cuts the corner at ${i / 40} s`);
+    });
+  });
+});
+
+test('every model has sound corners and normals', () => {
+  for (const [name, m] of Object.entries(MODELS)) {
+    assert.ok(m.indices.length > 0 && m.indices.every((i) => i < m.vertices.length / 8), name);
+    for (let i = 0; i < m.vertices.length; i += 8) assert.ok(Math.abs(Math.hypot(m.vertices[i + 3], m.vertices[i + 4], m.vertices[i + 5]) - 1) < 1e-3, `${name}: normal ${i / 8}`);
+  }
+});

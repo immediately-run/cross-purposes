@@ -31,6 +31,10 @@ export interface Drawing {
   motion: Motion;
   hills: Hills;
   placed: Placed[];
+  /** Where vans and crews are drawn on the screen, if they are. */
+  vans: Map<number, [sx: number, sy: number]>;
+  /** What people and vehicles hide of the lines on the ground, as in `Crowd`. */
+  covers: number[];
   /** What is selected. */
   team: number;
   worker: number;
@@ -149,6 +153,16 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
     ctx.fillStyle = '#ffffff';
     ctx.fill();
   }
+  // These lines are on the ground: whoever stands or drives there is in front of them.
+  ctx.globalCompositeOperation = 'destination-out';
+  for (let i = 0; i < d.covers.length; i += 5) {
+    ctx.beginPath();
+    ctx.moveTo(d.covers[i], d.covers[i + 1]);
+    ctx.lineTo(d.covers[i + 2], d.covers[i + 3]);
+    ctx.lineWidth = d.covers[i + 4];
+    ctx.stroke();
+  }
+  ctx.globalCompositeOperation = 'source-over';
   if (d.start >= 0) {
     const at = city.nodes[d.start];
     ctx.beginPath();
@@ -266,7 +280,7 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
   };
   for (const w of view.workers) {
     const at = d.motion.at(w.id, now) ?? w;
-    const [x, y] = [X(at.x), Y(at.x, at.y)];
+    const [x, y] = (near && d.vans.get(w.id)) || [X(at.x), Y(at.x, at.y)];
     if (!inView(x, y, 8)) continue;
     if (w.id === d.worker) ground(x, y, 20, '#ffffff', 3);
     if (near) continue;
@@ -289,18 +303,23 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
       if (!foe || (o.sx - p.sx) ** 2 + (o.sy - p.sy) ** 2 < (foe.sx - p.sx) ** 2 + (foe.sy - p.sy) ** 2) foe = o;
     }
     if (!foe) continue;
-    for (const shift of near ? [0, 0.45] : [0]) {
-      const k = (now / 260 + p.t.id * 0.37 + shift) % 1;
-      const [dx, dy] = [foe.sx - p.sx, foe.sy - p.sy];
+    for (const shift of near ? [0, 0.23, 0.45, 0.71] : [0]) {
+      // Each shot goes from one of them to one of the others.
+      const shot = now / 260 + p.t.id * 0.37 + shift;
+      const k = shot % 1;
+      const one = (feet: number[], by: number) => (Math.floor(Math.floor(shot + shift * 40) * by) % (feet.length / 2)) * 2;
+      const [a, b] = [one(p.feet, 7), one(foe.feet, 5)];
+      const [x, y] = [p.feet[a], p.feet[a + 1] - height];
+      const [dx, dy] = [foe.feet[b] - x, foe.feet[b + 1] - height - y];
       ctx.beginPath();
-      ctx.moveTo(p.sx + dx * k, p.sy - height + dy * k);
-      ctx.lineTo(p.sx + dx * Math.min(1, k + 0.18), p.sy - height + dy * Math.min(1, k + 0.18));
+      ctx.moveTo(x + dx * k, y + dy * k);
+      ctx.lineTo(x + dx * Math.min(1, k + 0.18), y + dy * Math.min(1, k + 0.18));
       ctx.strokeStyle = colorOf(p.t.owner);
-      ctx.lineWidth = 2.5;
+      ctx.lineWidth = near ? 1.6 : 2.5;
       ctx.stroke();
     }
   }
-  for (const { t, sx: x, sy: y } of d.placed) {
+  for (const { t, sx: x, sy: y, feet, tag: [tx, ty] } of d.placed) {
     const color = colorOf(t.owner);
     const chosen = t.id === d.team;
     const health = t.health.reduce((a, b) => a + b, 0) / t.health.length / 100;
@@ -308,11 +327,14 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
       // How far its leader inspires.
       const lead = t.kinds.includes('head') ? BALANCE.lead.head.range : t.kinds.includes('lieutenant') ? BALANCE.lead.lieutenant.range : 0;
       if (lead > 0) ground(x, y, lead * cam.zoom, 'rgba(255,209,102,.8)', 2, [6, 6]);
-      ground(x, y, near ? 24 : 19, '#ffffff', 3);
+      let [cx, cy, r] = [0, 0, near ? 22 : 19];
+      for (let i = 0; i < feet.length; i += 2) [cx, cy] = [cx + (feet[i] * 2) / feet.length, cy + (feet[i + 1] * 2) / feet.length];
+      for (let i = 0; near && i < feet.length; i += 2) r = Math.max(r, Math.hypot(feet[i] - cx, (feet[i + 1] - cy) / FLAT) + 9);
+      ground(cx, cy, r, '#ffffff', 3);
     }
     if (near && t.ride !== 3) {
-      tag(ctx, x, y + 13, t.kinds.length, health, color, shapeOf(t.owner), t.led, chosen);
-      if (t.ride === 1) icon(ctx, 'van', x + 24, y - 6, 15, '#ffffff');
+      tag(ctx, tx, ty, t.kinds.length, health, color, shapeOf(t.owner), t.led, chosen);
+      if (t.ride === 1) icon(ctx, 'van', tx + 27, ty, 15, '#ffffff');
       if (t.ride === 2) icon(ctx, faceOf(t), x, y - headroom(cam) - 8, 16, '#ffffff');
       if (t.cargo > 0) icon(ctx, t.cargo === 1 ? 'person' : 'object', x, y - headroom(cam) * 1.25 - 8 - 2 * Math.abs(Math.sin(now / 350)), 18, '#ffffff');
       continue;

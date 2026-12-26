@@ -3,6 +3,7 @@
 import { listen } from '../input/gestures.ts';
 import { nearestNode, type City } from '../sim/city.ts';
 import type { View } from '../sim/view.ts';
+import { Bands } from './band.ts';
 import { createCamera, FLAT, groundY, keepInside, RISE, screenX, screenY, ZOOM, zoomAt, type Camera } from './camera.ts';
 import { groundUnder, type Hills } from './hills.ts';
 import { Motion } from './motion.ts';
@@ -24,7 +25,7 @@ export interface Hit {
   link: number;
 }
 
-export type Highlights = Omit<Drawing, 'view' | 'motion' | 'marks' | 'hills' | 'placed'>;
+export type Highlights = Omit<Drawing, 'view' | 'motion' | 'marks' | 'hills' | 'placed' | 'vans' | 'covers'>;
 
 export const NOTHING: Highlights = {
   team: -1, worker: -1, site: -1, targets: [], choices: null, start: -1, plan: null, point: null, lines: { orders: [], routes: [], links: [] },
@@ -48,6 +49,7 @@ export class Stage {
   private readonly over: HTMLCanvasElement;
   private readonly ctx: CanvasRenderingContext2D;
   private readonly motion: Motion;
+  private readonly bands = new Bands();
   private readonly hills: Hills;
   private readonly stops: Array<() => void> = [];
   private view: View | null = null;
@@ -141,6 +143,7 @@ export class Stage {
     // A place on a hill is drawn further up.
     y -= (this.hills.at(x, y) * RISE) / FLAT;
     if (now) {
+      this.glide = null;
       Object.assign(this.cam, { x, y, zoom });
       keepInside(this.cam, this.city);
       this.onLook();
@@ -173,7 +176,12 @@ export class Stage {
     const now = performance.now();
     const near = cam.zoom >= FIGURES_FROM;
     const teams = this.placed
-      .map((p) => ({ id: p.t.id, off: Math.hypot(p.sx - sx, p.sy - (near && p.t.ride !== 3 ? 3 : 0) - sy) }))
+      .map((p) => {
+        // Any of its people will do, and so will its tag.
+        let off = Math.hypot(p.tag[0] - sx, p.tag[1] - sy);
+        for (let i = 0; i < p.feet.length; i += 2) off = Math.min(off, Math.hypot(p.feet[i] - sx, p.feet[i + 1] - (near ? headroom(cam) * 0.33 : 0) - sy));
+        return { id: p.t.id, off };
+      })
       .filter((b) => b.off < REACH)
       .sort((a, b) => a.off - b.off);
     let least = REACH;
@@ -192,7 +200,8 @@ export class Stage {
       hit.workers = view.workers.filter((w) => w.owner === view.me)
         .map((w) => {
           const at = this.motion.at(w.id, now) ?? w;
-          return { id: w.id, off: Math.hypot(screenX(cam, at.x) - sx, screenY(cam, at.y, hills.at(at.x, at.y)) - lift - sy) };
+          const [wx, wy] = this.bands.drawn.get(w.id) ?? [screenX(cam, at.x), screenY(cam, at.y, hills.at(at.x, at.y))];
+          return { id: w.id, off: Math.hypot(wx - sx, wy - lift - sy) };
         })
         .filter((w) => w.off < Math.min(REACH - 4, least)).sort((a, b) => a.off - b.off).map((w) => w.id);
     }
@@ -249,8 +258,10 @@ export class Stage {
       this.scene?.draw(cam, null);
       return;
     }
+    this.motion.follow(now);
     this.placed = placeTeams(cam, this.hills, this.view, this.motion, now);
-    this.scene?.draw(cam, cam.zoom >= FIGURES_FROM ? crowdOf(cam, this.hills, this.view, this.motion, this.placed, now) : null);
-    drawOverlay(this.ctx, city, cam, { view: this.view, motion: this.motion, hills: this.hills, placed: this.placed, marks: this.marks, ...this.highlights }, now);
+    const crowd = crowdOf(cam, this.hills, this.view, this.motion, this.bands, this.placed, now);
+    this.scene?.draw(cam, crowd);
+    drawOverlay(this.ctx, city, cam, { view: this.view, motion: this.motion, hills: this.hills, placed: this.placed, vans: this.bands.drawn, covers: crowd?.covers ?? [], marks: this.marks, ...this.highlights }, now);
   };
 }

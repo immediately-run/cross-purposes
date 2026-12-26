@@ -380,13 +380,20 @@ An isometric-style view with real depth: ground, houses, people and vehicles are
 - The camera looks down steeply enough to see into the streets. The ground rises and falls as in the real city, a little
   exaggerated, with height lines on the open hills.
 - People and vehicles stand *in* the streets: a house in front hides them, and they hide what is behind.
-  A see-through shape in the player's colour shows where somebody is hidden, because losing one's
-  own team behind a roof is no fun.
-- Every kind of unit has a figure or vehicle of its own, in the owner's colour. Seen from far away they
-  are drawn larger than life, and from the city view they become markers.
+  Whoever is hidden shows through the house, fainter than the rest, because losing one's own team
+  behind a roof is no fun.
+- **A unit on foot is a band, not one person:** a dozen for rifles, nine breachers behind their shields, two agents in
+  coats, a lieutenant with flag and guard, the Head among bodyguards. The band gets smaller as the
+  unit loses health. With more units in a team each shows fewer people, so that a team fits its street.
+- Everybody walks on their own feet, as far as their steps carry them: in column along the street they came by,
+  loosely around a roof, and aiming or on one knee in a fight.
+- Vehicles follow the street with both axles, swing round when they turn back, queue up, and keep to the
+  right when they meet. A loaded van carries its boxes on the roof.
+- People and vehicles are in the owner's colour and larger than life, more so from further away: a person
+  is about 12 pixels high in the district view. From the city view teams become markers.
 - Free zoom, and one button that switches between the whole city and where you were. **City** is the
   planning view, **district** is normal play.
-- A tag at a team's feet shows its number, health and star. Site markers stand on poles over their roofs.
+- A tag below a team shows its number of units, health and star. Tapping the tag or any of its people selects it. Site markers stand on poles over their roofs.
 - North stays up. Turning the camera was dropped: it costs a gesture and people lose their bearings.
 - Look: the immediately.run palette. Near-black ground, quiet grey buildings, bright player colours,
   strong enough contrast for daylight.
