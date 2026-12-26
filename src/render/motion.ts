@@ -70,7 +70,7 @@ export class Motion {
         const turn = at !== null && !jump && d > 1.5;
         const first = turn && !old!.sure;
         // Whoever comes into sight walking came by the street behind them; whoever stands there waits along any of them.
-        const trail = jump ? this.came(m.x, m.y, null, 'kinds' in m ? 1 : 0) : first ? this.came(at.x, at.y, [(at.x - m.x) / d, (at.y - m.y) / d], 0) : old!.trail;
+        const trail = jump ? this.came(m.x, m.y, null, 'kinds' in m ? 1 : m.kind === 'crew' ? 2 : 0) : first ? this.came(at.x, at.y, [(at.x - m.x) / d, (at.y - m.y) / d], 0) : old!.trail;
         const face = turn ? [(m.x - at.x) / d, (m.y - at.y) / d] : jump ? facing(trail) : [old!.faceX, old!.faceY];
         next.set(m.id, {
           fromX: jump ? m.x : at.x, fromY: jump ? m.y : at.y, toX: m.x, toY: m.y,

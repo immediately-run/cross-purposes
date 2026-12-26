@@ -7,12 +7,13 @@ import type { Hills } from '../src/render/hills.ts';
 import { MODELS, type ModelName } from '../src/render/models.ts';
 import { Motion } from '../src/render/motion.ts';
 import { setBack } from '../src/render/streets.ts';
+import { depth, LONG } from '../src/render/traffic.ts';
 import { crowdOf, PER_FIGURE, placeTeams, tall } from '../src/render/units.ts';
 import { city } from './helpers.ts';
 
 const cam: Camera = { x: 0, y: 0, zoom: 0.85, width: 4000, height: 4000, top: 0, bottom: 0, right: 0 };
 const hills: Hills = { at: () => 0, roofs: city.sites.map(() => 0) };
-type Figure = { x: number; y: number; fx: number; fy: number };
+type Figure = { x: number; y: number; fx: number; fy: number; size: number };
 type Point = [x: number, y: number];
 
 /** Plays some seconds of movement and gives every picture: 40 a second, with news from the host 5 times a second. */
@@ -26,7 +27,7 @@ function film(seconds: number, viewAt: (s: number) => object): Array<Map<ModelNa
     motion.follow(now);
     const crowd = crowdOf(cam, hills, view, motion, bands, placeTeams(cam, hills, view, motion, bands, now), now)!;
     out.push(new Map([...crowd.figures].map(([name, list]) =>
-      [name, Array.from({ length: list.length / PER_FIGURE }, (_, n) => ({ x: list[n * PER_FIGURE], y: list[n * PER_FIGURE + 1], fx: list[n * PER_FIGURE + 3], fy: list[n * PER_FIGURE + 4] }))])));
+      [name, Array.from({ length: list.length / PER_FIGURE }, (_, n) => ({ x: list[n * PER_FIGURE], y: list[n * PER_FIGURE + 1], fx: list[n * PER_FIGURE + 3], fy: list[n * PER_FIGURE + 4], size: list[n * PER_FIGURE + 5] }))])));
   }
   return out;
 }
@@ -73,11 +74,40 @@ test('vans that meet pass each other, and those on the same way keep their dista
   const near = (p: Map<ModelName, Figure[]>) => Math.hypot(p.get('van')![0].x - p.get('van')![1].x, p.get('van')![0].y - p.get('van')![1].y);
   const size = tall(cam);
   const meet = film(12, (s) => ({ workers: [van(1, { x: s * 20, y: 0 }), van(2, { x: 240 - s * 20, y: 0 })] }));
-  assert.ok(Math.min(...meet.map(near)) > 0.6 * size, 'they drive through each other');
+  const box = (c: Figure) => ({ ...c, half: LONG.van[0] * c.size, wide: LONG.van[1] * c.size });
+  const clash = (p: Map<ModelName, Figure[]>) => depth(box(p.get('van')![0]), box(p.get('van')![1]));
+  assert.ok(Math.max(...meet.map(clash)) < 0.05 * size, 'they drive through each other');
   const corner = film(12, (s) => ({ workers: [van(1, along([[0, 0], [120, 0], [120, 120]], s * 20)), van(2, along([[120, 120], [120, 0], [0, 0]], s * 20))] }));
-  assert.ok(Math.min(...corner.map(near)) > 0.5 * size, 'they drive through each other at a corner');
+  assert.ok(Math.max(...corner.map(clash)) < 0.05 * size, 'they drive through each other at a corner');
   const follow = film(12, (s) => ({ workers: [van(1, { x: s * 20, y: 0 }), van(2, { x: s * 20 - 2, y: 0 })] }));
   assert.ok(Math.min(...follow.slice(200).map(near)) > 1.3 * size, 'they drive inside each other');
+});
+
+test('no vehicle is ever in another one, whatever they do, and nobody stands in one', () => {
+  const street: Point[] = [[0, 0], [400, 0]];
+  const cars: ModelName[] = ['van', 'loaded', 'crew', 'truck', 'armour'];
+  // Three vans go to and fro at the same place, one comes towards them, two crews are parked in the middle, and a
+  // team with a truck walks through all that and stops there.
+  const pictures = film(60, (s) => ({
+    workers: [
+      ...[1, 2, 3].map((id) => van(id, along(street, 200 + 150 * Math.sin((s + id * 0.7) / 4)))),
+      van(4, along(street, 400 - ((s * 25) % 400))),
+      ...[5, 6].map((id) => ({ ...van(id, { x: 200, y: 0 }), kind: 'crew' })),
+    ],
+    teams: [team(['rifles', 'truck', 'rifles'], [100, 100, 100], along(street, Math.min(210, s * 8)))],
+  }));
+  let [stood, people, most] = [0, 0, 0];
+  for (const picture of pictures) {
+    const boxes = cars.flatMap((m) => (picture.get(m) ?? []).map((c) => ({ ...c, half: LONG[m as 'van'][0] * c.size, wide: LONG[m as 'van'][1] * c.size })));
+    most = Math.max(most, boxes.length);
+    for (const a of boxes) for (const b of boxes) if (a !== b) assert.ok(depth(a, b) < 0.08 * tall(cam), `${depth(a, b).toFixed(1)} m in each other`);
+    for (const p of picture.get('rifleman') ?? []) {
+      people++;
+      if (boxes.some((c) => Math.abs((p.x - c.x) * c.fx + (p.y - c.y) * c.fy) < c.half && Math.abs((p.x - c.x) * c.fy - (p.y - c.y) * c.fx) < c.wide)) stood++;
+    }
+  }
+  assert.equal(most, 7);
+  assert.ok(people > 10_000 && stood < people * 0.02, `${stood} of ${people} stand in a vehicle`);
 });
 
 test('a band goes round a corner in the street and nobody jumps', () => {

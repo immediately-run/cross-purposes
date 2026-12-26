@@ -391,8 +391,12 @@ An isometric-style view with real depth: ground, houses, people and vehicles are
   printed map: at least 11.5 m from the middle to the houses, whose fronts are set back. The rules still use
   the real houses. Whoever waits stands in line along a real street; one team fits on a roof, others wait outside
   and come out of the door a few at a time.
-- Vehicles follow the street with both axles, swing round when they turn back, queue up, and keep to the
-  right when they meet. A loaded van carries its boxes on the roof.
+- Vehicles follow the street with both axles and swing round when they turn back. A loaded van carries its boxes
+  on the roof.
+- **No two units are drawn at the same place**, though the rules allow it. Vehicles never move into each other: they
+  drive on the right, queue up, go round whoever is parked, back up for each other, and leave the crossing free when
+  they park. People step out of their way. A vehicle may be drawn a little behind its real place for that. If it cannot
+  get on for 3 seconds, it shrinks away and turns up at the nearest free place.
 - People and vehicles are in the owner's colour and larger than life, more so from further away: a person
   is about 10 pixels high in the district view. From the city view teams become markers.
 - Free zoom, and one button that switches between the whole city and where you were. **City** is the

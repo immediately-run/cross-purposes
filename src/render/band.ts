@@ -4,6 +4,7 @@ import type { UnitKind } from '../sim/types.ts';
 import type { TeamView } from '../sim/view.ts';
 import type { Motion } from './motion.ts';
 import type { PersonModel } from './models.ts';
+import { Traffic } from './traffic.ts';
 
 export interface Walker {
   model: PersonModel;
@@ -81,17 +82,15 @@ export class Bands {
   private last = 0;
   /** When teams were last given their places. */
   placed = 0;
-  /** How far each van and crew hangs back behind another on the same way, evened out over time. */
+  /** How far each team hangs back behind another on the same way, evened out over time. */
   readonly queue = new Map<number, number>();
-  /** How far each of them has pulled over, 0 to 1, to let somebody pass. */
-  readonly aside = new Map<number, number>();
+  readonly traffic = new Traffic();
   /** Where each van and crew was drawn last: on the screen, at its wheels. */
   readonly drawn = new Map<number, [sx: number, sy: number]>();
   /** The order in which teams came to stand where they are: whoever was there first stays. */
   readonly stood = new Map<number, number>();
   /** Points along the columns of teams in the street, and where they are going. */
   readonly columns: Array<[x: number, y: number, fx: number, fy: number]> = [];
-  private headings = new Map<string, [angle: number, at: number, sure: boolean]>();
 
   /** Let a picture's worth of time pass. */
   tick(now: number): number {
@@ -103,21 +102,28 @@ export class Bands {
   /** Forget those who are gone or out of sight. */
   keep(ids: Set<number>): void {
     for (const id of this.bands.keys()) if (!ids.has(id)) this.bands.delete(id);
-    for (const own of [this.queue, this.aside, this.stood]) for (const id of own.keys()) if (!ids.has(id)) own.delete(id);
-    for (const [key, [, at]] of this.headings) if (at !== this.last) this.headings.delete(key);
+    for (const own of [this.queue, this.stood]) for (const id of own.keys()) if (!ids.has(id)) own.delete(id);
   }
 
-  /** Vehicles swing round instead of flipping over when they turn back. */
-  steer(key: string, fx: number, fy: number, sure: boolean, dt: number): [fx: number, fy: number] {
-    const want = Math.atan2(fy, fx);
-    const old = this.headings.get(key);
-    let angle = want;
-    if (old && old[2] === sure) {
-      const off = Math.atan2(Math.sin(want - old[0]), Math.cos(want - old[0]));
-      angle = old[0] + Math.max(-7 * dt, Math.min(7 * dt, off));
-    }
-    this.headings.set(key, [angle, this.last, sure]);
-    return [Math.cos(angle), Math.sin(angle)];
+  /** People do not stand in each other. */
+  private spread(walkers: Walker[], size: number, dt: number): void {
+    const room = size * 0.27;
+    const all = [...this.bands.values()].filter((b) => b.roof < 0 && b.walkers !== walkers && b.walkers.length > 0 && Math.hypot(b.x - walkers[0].x, b.y - walkers[0].y) < size * 12);
+    const push = Math.min(1, dt * 8);
+    walkers.forEach((w, i) => {
+      const from = (o: Walker, share: number) => {
+        const [dx, dy] = [w.x - o.x, w.y - o.y];
+        if (Math.abs(dx) > room || Math.abs(dy) > room) return;
+        const d = Math.sqrt(dx * dx + dy * dy);
+        if (d >= room) return;
+        const by = (room - d) * share * push;
+        const [ux, uy] = d > 0.01 ? [dx / d, dy / d] : [Math.cos(w.own * 40), Math.sin(w.own * 40)];
+        w.x += ux * by;
+        w.y += uy * by;
+      };
+      for (let n = 0; n < walkers.length; n++) if (n !== i) from(walkers[n], 0.5);
+      for (const b of all) for (const o of b.walkers) from(o, 0.5);
+    });
   }
 
   /** How much of a team can be seen outside, in metres from its front: they come out of a building one after the other. */
@@ -171,7 +177,8 @@ export class Bands {
     band.walkers = who.map((model, i) => {
       const at = spare.findIndex((w) => w.model === model);
       const own = at >= 0 ? spare[at].own : (((t.id * 131 + i * 977) % 997) / 997);
-      const [tx, ty] = place(i, own);
+      let [tx, ty] = place(i, own);
+      if (outside) [tx, ty] = this.traffic.dodge(tx, ty, size, t.id, own, true);
       const w: Walker = at >= 0 ? spare.splice(at, 1)[0] : { model, x: tx, y: ty, fx: face[0], fy: face[1], step: own * 6.28, gait: 0, aim: 0, kneel: 0, own };
       // Still indoors.
       if (behind + Math.floor(i / abreast) * ROW * size > band.out) [w.x, w.y] = [tx, ty];
@@ -183,6 +190,13 @@ export class Bands {
         w.x += (dx / d) * go;
         w.y += (dy / d) * go;
         if (go < size) w.step = (w.step + (go / (size * STRIDE)) * Math.PI * 2) % (Math.PI * 2);
+      }
+      // Nobody is run over: whoever is still in the way jumps aside.
+      if (outside) {
+        const [sx, sy] = this.traffic.dodge(w.x, w.y, size, t.id, own, false);
+        const far = Math.hypot(sx - w.x, sy - w.y);
+        const hop = Math.min(far, size * 3.5 * dt);
+        if (far > 0) [w.x, w.y] = [w.x + ((sx - w.x) / far) * hop, w.y + ((sy - w.y) / far) * hop];
       }
       const walks = go > 0 && dt > 0 && go / dt > size * 0.1;
       const ease = 1 - Math.exp(-dt * 9);
@@ -206,6 +220,7 @@ export class Bands {
       [w.fx, w.fy] = [nx / long, ny / long];
       return w;
     });
+    if (outside) this.spread(band.walkers, size, dt);
     const { out } = band;
     return band.walkers.filter((_, i) => behind + Math.floor(i / abreast) * ROW * size <= out);
   }
