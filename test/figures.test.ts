@@ -44,15 +44,15 @@ const along = (way: Point[], metres: number): { x: number; y: number } => {
   return { x: way.at(-1)![0], y: way.at(-1)![1] };
 };
 const van = (id: number, at: { x: number; y: number }) => ({ id, owner: 0, kind: 'van', load: 0, ...at });
-const team = (kinds: string[], health: number[], at: { x: number; y: number }) => ({ id: 7, owner: 0, kinds, health, inside: -1, fighting: false, cargo: 0, led: 0, ride: 0, ...at });
+const team = (kinds: string[], health: number[], at: { x: number; y: number }) => ({ id: 7, owner: 0, kinds, health, inside: -1, fighting: false, led: false, ride: 0, ...at });
 const angle = (a: Figure, b: Figure) => Math.acos(Math.max(-1, Math.min(1, a.fx * b.fx + a.fy * b.fy)));
 
 test('a unit is a band that gets smaller as it is hurt, but never vanishes', () => {
-  const count = (hp: number) => roster({ kinds: ['rifles'], health: [hp], cargo: 0 }).length;
+  const count = (hp: number) => roster({ kinds: ['rifles'], health: [hp] }).length;
   assert.equal(count(100), 12);
   assert.ok(count(50) < 12 && count(50) > 3);
   assert.equal(count(1), 1);
-  const six = roster({ kinds: Array(6).fill('rifles'), health: Array(6).fill(100), cargo: 0 }).length;
+  const six = roster({ kinds: Array(6).fill('rifles'), health: Array(6).fill(100) }).length;
   assert.ok(six > 12 && six <= 36, `${six} people in a full team`);
 });
 
@@ -87,14 +87,14 @@ test('no vehicle is ever in another one, whatever they do, and nobody stands in 
   const street: Point[] = [[0, 0], [400, 0]];
   const cars: ModelName[] = ['van', 'loaded', 'crew', 'truck', 'armour'];
   // Three vans go to and fro at the same place, one comes towards them, two crews are parked in the middle, and a
-  // team with more squads than truck seats walks through all that and stops there.
+  // team with an armoured car walks through all that and stops there.
   const pictures = film(60, (s) => ({
     workers: [
       ...[1, 2, 3].map((id) => van(id, along(street, 200 + 150 * Math.sin((s + id * 0.7) / 4)))),
       van(4, along(street, 400 - ((s * 25) % 400))),
       ...[5, 6].map((id) => ({ ...van(id, { x: 200, y: 0 }), kind: 'crew' })),
     ],
-    teams: [team(['rifles', 'truck', 'rifles', 'rifles', 'rifles'], [100, 100, 100, 100, 100], along(street, Math.min(210, s * 8)))],
+    teams: [team(['rifles', 'armour', 'rifles', 'rifles', 'rifles'], [100, 100, 100, 100, 100], along(street, Math.min(210, s * 8)))],
   }));
   let [stood, people, most] = [0, 0, 0];
   for (const picture of pictures) {

@@ -13,10 +13,8 @@ export default function Portrait({ kind, owner }: { kind: Subject; owner: number
   const truck = kind === 'truck';
   const armour = kind === 'armour';
   const mask = kind === 'breachers';
-  const agent = kind === 'agent';
   const chief = kind === 'head';
   const crew = kind === 'crew';
-  const officer = kind === 'lieutenant';
   const helmet = crew || mask || kind === 'rifles';
   const classical = kind === 'money' || kind === 'gov' || kind === 'museum';
   const industrial = kind === 'metal' || kind === 'workshop' || kind === 'garage' || kind === 'depot';
@@ -48,7 +46,7 @@ export default function Portrait({ kind, owner }: { kind: Subject; owner: number
             </g>
           ))}
         </g>
-      ) : helmet || officer || chief || agent ? (
+      ) : helmet || chief ? (
         <g>
           <path d="M0 100v-9l34-21 4-23 27 9-1 15 36 18v11" fill={ink} />
           <path d="m2 92 31-19 18 27H0zm67-18 27 14 4 12H76z" fill={shade} />
@@ -58,11 +56,6 @@ export default function Portrait({ kind, owner }: { kind: Subject; owner: number
           <path d="m38 52-6-10-4 5 4 6zM58 54l-9-3 3 10z" fill="#864656" />
           {chief && <path d="M31 62 17 50l5-5-8-8 5-2-4-15 9 2L22 9l15 5L52 5l-1 6 21 3 6 9-8 6-17-2-10 10-7 8-5-4z" fill="#ebe1d6" />}
           {chief && <path d="m19 27 32-10-25 16 15-4-9 10zM33 69l22 18-3 13-27-36zm34 8-7 10 4 13 12-29z" fill="#9184a7" />}
-          {officer && <path d="M25 42 13 21l41-13 29 10-12 17 17 4-19 6-27-8z" fill={ink} />}
-          {officer && <path d="m20 23 34-12 24 8-10 8-39 6zm33-3 5-3 4 4-4 6zM9 89l21-13 3 4-20 14z" fill={accent} />}
-          {officer && <path d="m48 64 10-6 8 2 6 7-12-3z" fill={ink} />}
-          {agent && <path d="M-1 43 23 32l5-20 15-4 22 5 8 17 26 4-29 6-37 5-4 23-12-6 2-19zM40 43h36l-3 11-9-1-3-7-3 8-12-1zM15 57l36 19 13 24H36zm57 21 17-17-8 39H66z" fill={ink} />}
-          {agent && <path d="m23 32 48-7 2 5-51 7zm-8 25 36 19 1 5z" fill={accent} />}
           {helmet && <g>
             <path d="M17 47Q11 12 42 9 70 4 78 32l10 5-46 6-8 16-14-4z" fill={crew ? '#ffae42' : shade} stroke={ink} strokeWidth="3" />
             <path d="M22 33Q26 12 48 12l-8 8-3 10zm26-18 7-2 9 16-8 1z" fill={crew ? light : '#807799'} />
@@ -74,7 +67,7 @@ export default function Portrait({ kind, owner }: { kind: Subject; owner: number
             <path d="m42 45 37-3-3 10-26 3z" fill="#ffb747" />
             <path d="m54 60 17-3 4 12-13 7z" fill={shade} />
           </g>}
-          {!chief && !officer && !agent && <path d="m10 100 4-14 23-12 23 16 13-12 22 10 4 12z" fill={crew ? '#ee883f' : ink} />}
+          {!chief && <path d="m10 100 4-14 23-12 23 16 13-12 22 10 4 12z" fill={crew ? '#ee883f' : ink} />}
           <path d="m7 91 19-9 2 5-19 9zm75-7 14 6 2 6-18-8z" fill={accent} />
           {kind === 'rifles' && <path d="M0 66 8 64l5 8 14-4 4 6-10 5 33 21H26z" fill={ink} stroke="#827591" strokeWidth="2" />}
         </g>

@@ -6,9 +6,8 @@ export type PlaceId = 'budapest' | 'batorove-kosihy';
 export interface Words {
   /** The sign on a station. */
   icon: 'station' | 'bus';
-  /** What people ride between stations, and what leaves with the contact of an extraction. */
+  /** What people ride between stations. */
   ride: string;
-  leaves: string;
   stop: string;
   Stop: string;
   water: string;
@@ -25,11 +24,11 @@ export interface Place {
 export const PLACES: Record<PlaceId, Place> = {
   budapest: {
     id: 'budapest', name: 'Budapest',
-    words: { icon: 'station', ride: 'metro', leaves: 'train', stop: 'station', Stop: 'Station', water: 'river', place: 'city', bridges: 'Danube bridges' },
+    words: { icon: 'station', ride: 'metro', stop: 'station', Stop: 'Station', water: 'river', place: 'city', bridges: 'Danube bridges' },
   },
   'batorove-kosihy': {
     id: 'batorove-kosihy', name: 'Bátorove Kosihy',
-    words: { icon: 'bus', ride: 'bus', leaves: 'bus', stop: 'bus stop', Stop: 'Bus stop', water: 'stream', place: 'village', bridges: 'bridges over the stream' },
+    words: { icon: 'bus', ride: 'bus', stop: 'bus stop', Stop: 'Bus stop', water: 'stream', place: 'village', bridges: 'bridges over the stream' },
   },
 };
 

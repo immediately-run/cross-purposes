@@ -1,35 +1,18 @@
 // Finding ways through the city and moving along them.
-import { TRUCK_SEATS } from '../data/balance.ts';
 import { distance, pointOn } from './city.ts';
 import { edgeOf, onFoot, STEP, type Sim } from './sim.ts';
 import { NEUTRAL, type Mover, type Team } from './types.ts';
 
-/** People take the metro, unless they have somebody to hide; vans go wherever a street or tunnel does; heavy vehicles only by road. */
+/** People take the metro; vans go wherever a street, track or tunnel does; heavy vehicles only by road. `escort` is on foot without the metro. */
 export type Travel = 'foot' | 'escort' | 'van' | 'wheels';
 
 export const travelOf = (team: Team): Travel =>
-  team.aboard ? 'van' : !team.members.every((m) => onFoot(m.kind)) ? 'wheels' : team.cargo ? 'escort' : 'foot';
+  team.aboard ? 'van' : !team.members.every((m) => onFoot(m.kind)) ? 'wheels' : 'foot';
 
 export function teamSpeed(sim: Sim, team: Team): number {
   if (team.aboard) return sim.bal.units.van.speed;
-  let seats = 0;
-  let people = 0;
-  let walk = Infinity;
-  let drive = Infinity;
-  for (const m of team.members) {
-    const { speed } = sim.bal.units[m.kind];
-    if (onFoot(m.kind)) {
-      people++;
-      walk = Math.min(walk, speed);
-    } else {
-      drive = Math.min(drive, speed);
-      if (m.kind === 'truck') seats += TRUCK_SEATS;
-    }
-  }
   // Whatever a team brings along slows it down.
-  if (team.cargo?.kind === 'object') drive *= sim.bal.missions.carrying;
-  if (team.cargo?.kind === 'person') walk *= sim.bal.missions.escorting;
-  return people > seats ? Math.min(walk, drive) : drive === Infinity ? walk : drive;
+  return Math.min(...team.members.map((m) => sim.bal.units[m.kind].speed));
 }
 
 /** Metres a second on an edge for somebody with this speed, or 0 where they may not go. */
@@ -39,8 +22,8 @@ export function speedOn(sim: Sim, id: number, player: number, travel: Travel, sp
     const e = city.edges[id];
     if (e.metro) {
       if (travel !== 'foot') return 0;
-      const open = (n: number) => world.sites[city.siteAt[n]].owner === NEUTRAL || world.sites[city.siteAt[n]].owner === player;
-      return open(e.a) && open(e.b) ? e.length / bal.metroSeconds : 0;
+      const [a, b] = [world.sites[city.siteAt[e.a]].owner, world.sites[city.siteAt[e.b]].owner];
+      return (a === NEUTRAL || a === player) && (b === NEUTRAL || b === player) ? e.length / bal.metroSeconds : 0;
     }
     if (e.bridge && world.bridges[e.bridge - 1] <= 0) return 0;
     if (net.blocked[id] && net.blocked[id] !== player + 1) return 0;
@@ -107,10 +90,9 @@ export interface Way {
   seconds: number;
 }
 
-/** The quickest way between two junctions, or null. */
-export function findWay(sim: Sim, from: number, to: number, player: number, travel: Travel, speed: number): Way | null {
+/** Fills `cost` and `via` from a junction on, until `to` is reached or, with -1, everywhere. */
+function search(sim: Sim, from: number, to: number, player: number, travel: Travel, speed: number): void {
   const { city, net } = sim;
-  if (from === to) return { edges: [], seconds: 0 };
   if (cost.length < city.nodes.length) {
     cost = new Float64Array(city.nodes.length);
     via = new Int32Array(city.nodes.length);
@@ -120,11 +102,15 @@ export function findWay(sim: Sim, from: number, to: number, player: number, trav
   round++;
   heapKey.length = 0;
   heapNode.length = 0;
-  const goal = city.nodes[to];
   // Never more than the way can take: by the fastest link, or by the metro for those who may use it.
   const fastest = Math.max(sim.bal.links.track.speed, speed * sim.bal.links.express.speed);
-  const ride = travel === 'foot' ? sim.bal.metroSeconds + city.toStation[to] / fastest : Infinity;
-  const guess = (n: number) => Math.min(distance(city.nodes[n].x, city.nodes[n].y, goal.x, goal.y) / fastest, city.toStation[n] / fastest + ride);
+  const goal = to < 0 ? null : city.nodes[to];
+  const ride = goal && travel === 'foot' ? sim.bal.metroSeconds + city.toStation[to] / fastest : Infinity;
+  const guess = (n: number) => {
+    if (!goal) return 0;
+    const direct = distance(city.nodes[n].x, city.nodes[n].y, goal.x, goal.y) / fastest;
+    return ride === Infinity ? direct : Math.min(direct, city.toStation[n] / fastest + ride);
+  };
   cost[from] = 0;
   stamp[from] = round;
   via[from] = -1;
@@ -135,11 +121,13 @@ export function findWay(sim: Sim, from: number, to: number, player: number, trav
     if (n === to) break;
     done[n] = round;
     const more = net.linkAround.get(n);
-    const count = city.around[n].length + (more?.length ?? 0);
+    const near = city.around[n];
+    const count = near.length + (more?.length ?? 0);
     for (let k = 0; k < count; k++) {
-      const id = k < city.around[n].length ? city.around[n][k] : more![k - city.around[n].length];
+      const id = k < near.length ? near[k] : more![k - near.length];
       const e = edgeOf(sim, id);
       const next = e.a === n ? e.b : e.a;
+      if (done[next] === round) continue;
       const pace = speedOn(sim, id, player, travel, speed);
       if (pace <= 0) continue;
       const c = cost[n] + e.length / pace;
@@ -151,6 +139,18 @@ export function findWay(sim: Sim, from: number, to: number, player: number, trav
       }
     }
   }
+}
+
+/** Seconds from a junction to every other one; Infinity where there is no way. */
+export function reach(sim: Sim, from: number, player: number, travel: Travel, speed: number): number[] {
+  search(sim, from, -1, player, travel, speed);
+  return sim.city.nodes.map((_, n) => (stamp[n] === round ? cost[n] : Infinity));
+}
+
+/** The quickest way between two junctions, or null. */
+export function findWay(sim: Sim, from: number, to: number, player: number, travel: Travel, speed: number): Way | null {
+  if (from === to) return { edges: [], seconds: 0 };
+  search(sim, from, to, player, travel, speed);
   if (stamp[to] !== round) return null;
   const edges: number[] = [];
   for (let n = to; n !== from; ) {

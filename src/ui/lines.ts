@@ -81,7 +81,7 @@ export class Lines {
     return {
       orders: this.orders(view, team),
       routes: view.routes.map((r) => ({
-        points: this.way(view, city.sites[r.from].node, city.sites[r.to].node)[0]?.points ?? [], mission: r.kind === 'haul', strong: site === r.from || site === r.to,
+        points: this.way(view, city.sites[r.from].node, city.sites[r.to].node)[0]?.points ?? [], haul: r.kind === 'haul', strong: site === r.from || site === r.to,
       })),
       links: view.links.map((l) => ({
         kind: l.kind, owner: l.owner,
@@ -93,7 +93,7 @@ export class Lines {
 
 /** How a team gets about, from what is seen of it. */
 const travelOf = (t: TeamView): Travel =>
-  t.ride === 1 || t.ride === 2 ? 'van' : !t.kinds.every(onFoot) ? 'wheels' : t.cargo ? 'escort' : 'foot';
+  t.ride === 1 || t.ride === 2 ? 'van' : !t.kinds.every(onFoot) ? 'wheels' : 'foot';
 
 /** One leg for every stretch between two rides. */
 function joined(legs: Leg[]): Leg[] {

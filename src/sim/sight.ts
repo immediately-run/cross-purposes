@@ -1,8 +1,6 @@
-// Who sees what, and whom a leader inspires.
+// Who sees what, and whom a Head inspires.
 import { clearLine, distance, type City } from './city.ts';
-import { levelOf } from './intel.ts';
-import { undercover, underground, type Sim } from './sim.ts';
-import { NEUTRAL } from './types.ts';
+import { underground, type Sim } from './sim.ts';
 
 /** Which sites each site looks out on. Houses do not move, so it is worked out once. */
 const outlooks = new WeakMap<City, { range: number; from: Array<number[] | undefined> }>();
@@ -26,8 +24,7 @@ export function stepSight(sim: Sim): void {
     mine.teams.clear();
     mine.workers.clear();
     mine.sites.fill(0);
-    // Whoever is out watches the rest of the match.
-    const all = player.out >= 0 || world.over;
+    const all = world.over;
     // x, y, range, and the range within which walls do not matter; first those that move, then the buildings.
     const eyes: number[] = [];
     for (const t of world.teams) if (t.owner === p && !underground(sim, t)) eyes.push(t.x, t.y, far, near);
@@ -60,13 +57,8 @@ export function stepSight(sim: Sim): void {
     };
     for (const t of world.teams) {
       if (t.owner === p) mine.teams.add(t.id);
-      // Whoever follows a mission live knows who carries what it is about.
-      else if (t.cargo && t.cargo.mission === t.owner && !underground(sim, t) && levelOf(sim, player.heard[t.owner]) === 3) mine.teams.add(t.id);
       else if (underground(sim, t) && !all) continue;
-      else if (t.inside >= 0 && undercover(world, t) && !all) {
-        // An agent indoors is found out only by somebody in the same building.
-        if (world.teams.some((o) => o.owner === p && o.inside === t.inside)) mine.teams.add(t.id);
-      } else if (sees(t.x, t.y, undercover(world, t) || t.inside >= 0) || (t.inside < 0 && !undercover(world, t) && hears(t.x, t.y))) mine.teams.add(t.id);
+      else if (sees(t.x, t.y, t.inside >= 0) || (t.inside < 0 && hears(t.x, t.y))) mine.teams.add(t.id);
     }
     for (const w of world.workers) if (w.owner === p || sees(w.x, w.y, false) || hears(w.x, w.y)) mine.workers.add(w.id);
     world.sites.forEach((s, i) => {
@@ -88,16 +80,9 @@ export function stepSight(sim: Sim): void {
   });
 }
 
-/** Teams with a leader nearby fight harder and work faster. */
+/** Teams with their Head nearby fight harder and work faster. */
 export function stepLead(sim: Sim): void {
   const { world, bal } = sim;
-  const leaders = world.teams.flatMap((t) => {
-    if (t.owner === NEUTRAL || underground(sim, t)) return [];
-    const by = t.members.some((m) => m.kind === 'head') ? 2 : t.members.some((m) => m.kind === 'lieutenant') ? 1 : 0;
-    return by === 0 ? [] : [{ t, by, range: by === 2 ? bal.lead.head.range : bal.lead.lieutenant.range }];
-  });
-  for (const t of world.teams) {
-    t.led = 0;
-    for (const l of leaders) if (l.t.owner === t.owner && l.by > t.led && distance(l.t.x, l.t.y, t.x, t.y) <= l.range) t.led = l.by as 1 | 2;
-  }
+  const heads = world.teams.filter((t) => t.members.some((m) => m.kind === 'head') && !underground(sim, t));
+  for (const t of world.teams) t.led = heads.some((h) => h.owner === t.owner && distance(h.x, h.y, t.x, t.y) <= bal.lead.range);
 }

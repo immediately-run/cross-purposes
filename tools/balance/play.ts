@@ -1,14 +1,15 @@
 // One match between bots, without graphics.
 import fs from 'node:fs';
-import { createBot, decide, type Ban, type Bot, type Style } from '../../src/bots/bot.ts';
+import { createBot, decide, type Ban, type Bot, type Style, type Taste } from '../../src/bots/bot.ts';
 import { BALANCE, type Balance } from '../../src/data/balance.ts';
 import { PLACES, type PlaceId } from '../../src/data/places.ts';
 import { createCity, type City } from '../../src/sim/city.ts';
 import { command } from '../../src/sim/commands.ts';
 import { deal } from '../../src/sim/dealer.ts';
-import type { Sim } from '../../src/sim/sim.ts';
-import { step } from '../../src/sim/step.ts';
-import type { MissionKind } from '../../src/sim/types.ts';
+import { createSim, type Sim } from '../../src/sim/sim.ts';
+import { stepLead, stepSight } from '../../src/sim/sight.ts';
+import { countLoad, step } from '../../src/sim/step.ts';
+import type { GameEvent, World } from '../../src/sim/types.ts';
 import { viewFor } from '../../src/sim/view.ts';
 
 const cities = new Map<PlaceId, City>();
@@ -18,24 +19,14 @@ export function cityOf(id: PlaceId): City {
   return city;
 }
 
-/** Where the matches of this run are played: `PLACE=batorove-kosihy node tools/balance/stages.ts`. */
+/** Where the matches of this run are played: `PLACE=batorove-kosihy node tools/balance/report.ts`. */
 export const here = (): City => cityOf((process.env.PLACE ?? 'budapest') as PlaceId);
 
 export interface Seat {
   style: Style;
   pace?: number;
   ban?: Ban;
-}
-
-export interface Outcome {
-  sim: Sim;
-  winners: number[];
-  how: string;
-  minutes: number;
-  missions: MissionKind[];
-  /** Mission progress of each player at ten minutes. */
-  early: number[];
-  ended: number[];
+  taste?: Partial<Taste>;
 }
 
 /** The same small random sequence everywhere, so a match can be played again. */
@@ -49,25 +40,35 @@ export function dice(seed: number): () => number {
   };
 }
 
-export function play(seed: number, seats: Seat[], options: { missions?: MissionKind[]; bal?: Balance; watch?: (sim: Sim) => void } = {}): Outcome {
-  const bal = options.bal ?? BALANCE;
-  const sim = deal(here(), bal, seed, seats.map((s) => s.style), options.missions);
+export interface Options {
+  bal?: Balance;
+  /** Called after every step, with what has happened in it. */
+  watch?: (sim: Sim, events: GameEvent[]) => void;
+  /** Go on from here instead of dealing. */
+  from?: { world: World; bots: Bot[] };
+  /** Hands over the bots, so that a match can be frozen with them. */
+  expose?: (bots: Bot[]) => void;
+}
+
+export function play(seed: number, seats: Seat[], { bal = BALANCE, watch, from, expose }: Options = {}): { sim: Sim; bots: Bot[] } {
+  const sim = from ? createSim(here(), bal, structuredClone(from.world)) : deal(here(), bal, seed, seats.map((s) => s.style));
+  if (from) {
+    countLoad(sim);
+    stepLead(sim);
+    stepSight(sim);
+  }
   const roll = dice(seed * 7919 + 13);
-  const bots: Bot[] = seats.map((s) => createBot(s.style, s.pace ?? 15, s.ban));
-  let early: number[] = [];
+  const bots: Bot[] = from ? structuredClone(from.bots) : seats.map((s) => createBot(s.style, s.pace ?? 15, s.ban, false, s.taste));
+  expose?.(bots);
   while (!sim.world.over) {
     step(sim);
-    sim.events.length = 0;
     bots.forEach((bot, p) => {
-      if (sim.world.tick < bot.next || sim.world.players[p].out >= 0) return;
+      if (sim.world.tick < bot.next) return;
       const c = decide(bot, viewFor(sim, p), sim.city, roll, bal);
       if (c) command(sim, p, c);
     });
-    if (sim.world.tick === 6000) early = sim.world.players.map((p) => p.mission.progress);
-    options.watch?.(sim);
+    if (watch) watch(sim, sim.events);
+    sim.events.length = 0;
   }
-  return {
-    sim, winners: sim.world.winners, how: sim.world.how!, minutes: sim.world.tick / 600,
-    missions: sim.world.players.map((p) => p.mission.kind), early, ended: sim.world.players.map((p) => p.mission.progress),
-  };
+  return { sim, bots };
 }

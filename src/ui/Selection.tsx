@@ -12,7 +12,8 @@ interface Props {
   health?: number;
   count?: number;
   speed?: number;
-  led?: 0 | 1 | 2;
+  /** Its Head is near. */
+  led?: boolean;
   status: ReactNode;
   onClose: () => void;
   children: ReactNode;
@@ -20,8 +21,7 @@ interface Props {
 
 /** Read the map tag in words, then give orders from the same row for every selection. */
 export default function Selection({ kind, owner, title, health, count, speed, led, status, onClose, children }: Props) {
-  const leader = led === 2 ? 'head' : 'lieutenant';
-  const bonus = BALANCE.lead[leader];
+  const bonus = BALANCE.lead;
   return (
     <div className="selection">
       <div className="identity">
@@ -36,9 +36,9 @@ export default function Selection({ kind, owner, title, health, count, speed, le
             </div>
             <div className="condition"><i style={{ width: `${health}%`, background: health > 50 ? 'var(--good)' : 'var(--bad)' }} /></div>
           </>}
-          {!!led && <div className="inspired">
-            <span style={{ color: led === 2 ? 'var(--warn)' : 'var(--ink)' }}>★</span>
-            {led === 2 ? 'Head' : 'Lieutenant'}: +{Math.round((bonus.fight - 1) * 100)}% damage · +{Math.round((bonus.take - 1) * 100)}% capture
+          {led && <div className="inspired">
+            <span style={{ color: 'var(--warn)' }}>★</span>
+            Head: +{Math.round((bonus.fight - 1) * 100)}% damage · +{Math.round((bonus.take - 1) * 100)}% capture
           </div>}
           {health === undefined && <div className="orders">{status}</div>}
         </div>

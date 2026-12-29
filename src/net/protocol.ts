@@ -1,10 +1,10 @@
 import type { PlaceId } from '../data/places.ts';
-import type { Command, GameEvent, TeamUnit } from '../sim/types.ts';
+import type { Command, GameEvent, PoolUnit, TeamUnit } from '../sim/types.ts';
 import type { SiteView, TeamView, View, WorkerView } from '../sim/view.ts';
 import type { Level } from './table.ts';
 
 /** Bump when a message changes shape: phones on different versions say so instead of misreading. */
-export const VERSION = 5;
+export const VERSION = 6;
 
 export interface LobbyPlayer {
   id: string;
@@ -75,25 +75,27 @@ export const cleanName = (name: unknown): string =>
   // eslint-disable-next-line no-control-regex
   (typeof name === 'string' ? name : '').replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, MAX_NAME) || 'Player';
 
-const LETTERS: Record<TeamUnit, string> = { rifles: 'r', breachers: 'b', armour: 'v', agent: 'a', lieutenant: 'l', head: 'h', truck: 't' };
+const LETTERS: Record<TeamUnit, string> = { rifles: 'r', breachers: 'b', armour: 'v', head: 'h' };
 const UNITS = Object.fromEntries(Object.entries(LETTERS).map(([unit, letter]) => [letter, unit])) as Record<string, TeamUnit>;
+
+const POOL: PoolUnit[] = ['crew', 'van', 'truck'];
 
 export const packMoves = (view: View): Moves => ({
   t: 'm',
   k: view.tick,
   T: view.teams.map((t) => [
-    t.id, t.owner, t.x, t.y, t.inside, (t.fighting ? 1 : 0) | (t.led << 1) | (t.cargo << 3) | (t.ride << 5), t.kinds.map((k) => LETTERS[k]).join(''), ...t.health,
+    t.id, t.owner, t.x, t.y, t.inside, (t.fighting ? 1 : 0) | (t.led ? 2 : 0) | (t.ride << 2), t.kinds.map((k) => LETTERS[k]).join(''), ...t.health,
   ]),
-  W: view.workers.map((w) => [w.id, w.owner, w.x, w.y, (w.kind === 'van' ? 1 : 0) | (w.load > 0 ? 2 : 0)]),
+  W: view.workers.map((w) => [w.id, w.owner, w.x, w.y, POOL.indexOf(w.kind) | (w.load > 0 ? 4 : 0)]),
 });
 
 export const unpackTeam = ([id, owner, x, y, inside, flags, kinds, ...health]: TeamRow): TeamView => ({
   id, owner, x, y, inside, health, kinds: [...kinds].map((k) => UNITS[k]),
-  fighting: (flags & 1) > 0, led: ((flags >> 1) & 3) as 0 | 1 | 2, cargo: ((flags >> 3) & 3) as 0 | 1 | 2, ride: ((flags >> 5) & 3) as 0 | 1 | 2 | 3,
+  fighting: (flags & 1) > 0, led: (flags & 2) > 0, ride: ((flags >> 2) & 3) as 0 | 1 | 2 | 3,
 });
 
 export const unpackWorker = ([id, owner, x, y, flags]: WorkerRow): WorkerView => ({
-  id, owner, x, y, kind: flags & 1 ? 'van' : 'crew', load: flags & 2 ? 1 : 0,
+  id, owner, x, y, kind: POOL[flags & 3] ?? 'van', load: flags & 4 ? 1 : 0,
 });
 
 /** Remembers what a guest has been told, to send only the difference. */

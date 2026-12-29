@@ -11,11 +11,10 @@ interface Props {
   city: City;
   view: View;
   stage: RefObject<Stage | null>;
-  targets: number[];
 }
 
 /** The whole city at a glance. Tap or drag to look somewhere else. */
-export default function Minimap({ city, view, stage, targets }: Props) {
+export default function Minimap({ city, view, stage }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const height = Math.round((WIDTH * city.height) / city.width);
 
@@ -51,13 +50,14 @@ export default function Minimap({ city, view, stage, targets }: Props) {
       ctx.fill();
     }
     ctx.lineWidth = 1.2;
-    for (const [list, color] of [[targets, '#ffffff'], [view.alarms.map((a) => a.site), '#ff8080']] as const) {
-      ctx.strokeStyle = color;
-      for (const s of list) {
-        ctx.beginPath();
-        ctx.arc(city.sites[s].x * k, city.sites[s].y * k, 4.5, 0, Math.PI * 2);
-        ctx.stroke();
-      }
+    for (const c of view.contracts) {
+      if (c.closed >= 0) continue;
+      ctx.beginPath();
+      ctx.arc(city.sites[c.site].x * k, city.sites[c.site].y * k, 4.5, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ffd166';
+      ctx.fillStyle = 'rgba(255,209,102,.45)';
+      ctx.stroke();
+      if (view.tick >= c.opens) ctx.fill();
     }
     const cam = stage.current?.cam;
     if (!cam) return;

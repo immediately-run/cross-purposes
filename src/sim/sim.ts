@@ -1,7 +1,7 @@
 // A running match: the city, the world and what can be worked out from the two.
 import type { Balance } from '../data/balance.ts';
 import { measure, type City, type Edge } from './city.ts';
-import { NEUTRAL, type GameEvent, type Goods, type Mover, type Resource, type Team, type World } from './types.ts';
+import { type GameEvent, type Goods, type Mover, type Resource, type Team, type World } from './types.ts';
 
 /** Steps of the simulation per second. */
 export const RATE = 10;
@@ -82,8 +82,6 @@ export function random(world: World): number {
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-export const alive = (world: World, player: number): boolean => player !== NEUTRAL && world.players[player].out < 0;
-
 export const seconds = (world: World): number => world.tick / RATE;
 
 export const canPay = (have: Goods, cost: Goods): boolean => RESOURCES.every((r) => have[r] >= cost[r]);
@@ -114,20 +112,9 @@ export const onFoot = (kind: string): boolean => kind !== 'armour' && kind !== '
 
 export const calmFor = (world: World, team: Team): number => (team.fought < 0 ? Infinity : (world.tick - team.fought) / RATE);
 
-/** Agents alone pass for ordinary people, unless they were in a fight just now. */
-export const undercover = (world: World, team: Team): boolean =>
-  team.members.every((m) => m.kind === 'agent') && calmFor(world, team) > 10;
-
 export function commandUsed(sim: Sim, player: number): number {
   let used = 0;
   for (const t of sim.world.teams) if (t.owner === player) for (const m of t.members) used += sim.bal.units[m.kind].command;
   for (const s of sim.world.sites) if (s.owner === player) for (const q of s.queue) used += sim.bal.units[q.unit].command;
   return used;
-}
-
-export function commandLimit(sim: Sim, player: number): number {
-  let n = 0;
-  for (const t of sim.world.teams) if (t.owner === player) for (const m of t.members) if (m.kind === 'lieutenant') n++;
-  const { base, perLieutenant, max } = sim.bal.command;
-  return Math.min(max, base + n * perLieutenant);
 }

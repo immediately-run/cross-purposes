@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { BALANCE } from '../data/balance.ts';
 import type { Words } from '../data/places.ts';
 import { UNIT, unitsText } from '../lib/describe.ts';
-import { healthOf, truckSpace } from '../lib/teams.ts';
+import { healthOf } from '../lib/teams.ts';
 import { faceOf } from '../render/overlay.ts';
 import { onFoot } from '../sim/sim.ts';
 import type { Command } from '../sim/types.ts';
@@ -67,31 +67,22 @@ export default function TeamPanel({ team, own, canSplit, others, words, metro, v
     );
   }
 
-  const { seats, passengers, free } = truckSpace(team);
   const face = faceOf(team);
   const order = own.orders[0];
-  const pickup = order?.t === 'join' && order.pickup;
   const riding = team.ride === 1 || team.ride === 2;
   const armed = team.kinds.some((kind) => BALANCE.units[kind].dps > 0);
   const status = team.ride === 3 ? `On the ${words.ride}${metro ? ` to ${metro[1]}` : ''}` :
     team.ride === 1 ? `Waiting for ${van ?? 'a van'}` :
     team.ride === 2 ? `Aboard ${van ?? 'a van'}` :
-    pickup ? 'Picking up a team' :
-    team.cargo === 2 ? 'Carrying the heist object' :
-    seats ? (passengers.length > seats ? 'Too few seats · Walking' : `${passengers.length}/${seats} seats used`) :
     team.fighting ? 'In combat' :
     order?.t === 'join' ? 'Joining a team' :
     order?.t === 'chase' ? 'Pursuing a rival' :
     order?.t === 'cut' ? 'Cutting a crossing' :
     team.inside >= 0 ? 'In a building' : order ? 'Moving' : 'Ready';
-  const hint = pickup ? 'Tap where to drive after pickup.' :
-    seats && passengers.length && !canSplit ? 'Join two other teams to free a slot for unloading.' :
-    riding ? (order ? 'Riders get out on arrival.' : 'Tap a destination. Riders get out on arrival.') :
+  const hint = riding ? (order ? 'Riders get out on arrival.' : 'Tap a destination. Riders get out on arrival.') :
     team.ride === 3 ? `Wait for the next ${words.stop} to board a vehicle.` :
-    seats && passengers.length ? 'Unload to give the riders separate orders.' :
-    seats ? 'Load a team or tap where to drive.' :
     metro ? `Takes the ${words.ride} from ${metro[0]} to ${metro[1]}.` :
-    face === 'head' ? 'Keep your Head safe. Lose it and you’re out.' :
+    face === 'head' ? 'Teams near it fight harder. Whatever is made where it is gets done faster.' :
     face === 'breachers' ? 'Tap a bridge or link to cut it.' :
     quiet ? 'Quiet teams only shoot back.' :
     'Tap a destination or hold to queue a stop.';
@@ -104,8 +95,6 @@ export default function TeamPanel({ team, own, canSplit, others, words, metro, v
         {team.kinds.every(onFoot) && (riding
           ? <Action icon="rifles" label={team.ride === 1 ? 'Cancel' : 'Exit'} onClick={() => send({ t: 'walk', team: team.id })} />
           : <Action icon="van" label="Ride" disabled={team.ride === 3} onClick={onTransport} />)}
-        {seats > 0 && !pickup && (free > 0 || !passengers.length) && <Action icon="merge" label="Load" disabled={free <= 0} onClick={onTransport} />}
-        {seats > 0 && passengers.length > 0 && <Action icon="split" label="Unload" disabled={!canSplit} onClick={() => send({ t: 'split', team: team.id, members: passengers })} />}
         <Action icon="stop" label="Stop" disabled={!order && !riding} onClick={() => send({ t: 'stop', team: team.id })} />
         {armed && <Action icon={quiet ? 'quiet' : 'engage'} label={quiet ? 'Quiet' : 'Engage'} active={!quiet} onClick={() => send({ t: 'stance', team: team.id, stance: quiet ? 'engage' : 'quiet' })} />}
         {team.kinds.length > 1 && <Action icon="split" label="Split" disabled={!canSplit} onClick={() => setSplitting(true)} />}

@@ -60,7 +60,7 @@ test('the line stays on the streets for those who cannot ride, and when a rival 
   };
   go();
   assert.deepEqual(legs().map((l) => l.ride), [[west.id, east.id]]);
-  t.members[0].kind = 'truck';
+  t.members[0].kind = 'armour';
   go();
   assert.deepEqual(legs().map((l) => l.ride), [null]);
   t.members[0].kind = 'rifles';
