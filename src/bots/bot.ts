@@ -24,6 +24,10 @@ export interface Taste {
   /** Command points it wants in use. */
   army: number;
   mix: Partial<Record<TeamUnit, number>>;
+  /** Teams of so many soldiers only guard contracts and leave buildings to the others; none by itself. */
+  sentry?: number;
+  /** Units it wants even at the cost of a contract; the balance tools use this. */
+  keen?: UnitKind[];
 }
 
 const TASTES: Record<Style, Taste> = {
@@ -147,6 +151,8 @@ class Mind {
   private readonly time: number;
   /** Contracts that can still be won, the most valuable first. */
   private readonly open: Contract[];
+  /** Enough goods coming in to think of contracts. */
+  private readonly fed: boolean;
   /** The team that waits at home until it is strong enough for what holds a contract. */
   private host = -1;
   /** Goods put aside for contracts. */
@@ -167,6 +173,7 @@ class Mind {
     const hq = this.owned.find((s) => view.sites[s.id].facility === 'hq') ?? this.owned.find((s) => view.sites[s.id].facility) ?? this.owned[0];
     this.home = hq ? city.nodes[hq.node] : (this.mine[0] ?? { x: 0, y: 0 });
     this.time = view.tick / 10;
+    this.fed = view.routes.filter((r) => r.kind === 'gather').length >= 4;
     this.open = view.contracts.filter((c) => c.closed < 0 && !this.lost(c)).sort((a, b) => b.worth - a.worth);
     if (bot.ban.blind) return;
     for (const t of this.foes) bot.met[t.id] = t.kinds;
@@ -307,7 +314,7 @@ class Mind {
   private guarding = (t: TeamView): boolean => this.fighters(t) && this.open.some((c) => c.site === t.inside);
   private hasHead = (t: TeamView): boolean => t.kinds.includes('head');
   /** Whether it can take a building: armour cannot. */
-  private takes = (t: TeamView): boolean => !this.hasHead(t) && t.kinds.some((k) => k !== 'armour');
+  private takes = (t: TeamView): boolean => !this.hasHead(t) && t.kinds.some((k) => k !== 'armour') && !(this.fed && t.kinds.length >= (this.taste.sentry ?? 99));
   private fighters = (t: TeamView): boolean => !this.hasHead(t) && t.kinds.some((k) => this.bal.units[k].dps >= 8);
 
   /** Soldiers fresh from the barracks wait there for each other: one at a time they only get killed. */
@@ -373,7 +380,8 @@ class Mind {
   private room = (site: number): boolean => this.mine.some((t) => t.inside === site && t.kinds.length < TEAM_SIZE && !this.hasHead(t));
 
   private make(unit: UnitKind, score: number, cost: Goods, vital = false): void {
-    if (this.bot.ban.units?.includes(unit) || !(vital ? has(this.v.goods, cost) : this.spare(cost))) return;
+    const keen = this.taste.keen?.includes(unit) ?? false;
+    if (this.bot.ban.units?.includes(unit) || !(vital || keen ? has(this.v.goods, cost) : this.spare(cost))) return;
     const pool = unit === 'van' || unit === 'crew' || unit === 'truck';
     const free = this.mine.length < TEAM_LIMIT;
     let best = -1;
@@ -387,7 +395,7 @@ class Mind {
         best = s.id;
       }
     }
-    if (best >= 0) this.want(score / (1 + least / 40), { t: 'make', site: best, unit });
+    if (best >= 0) this.want((score + (keen ? 0.8 : 0)) / (1 + least / 40), { t: 'make', site: best, unit });
   }
 
   // ---- army
@@ -482,6 +490,7 @@ class Mind {
     const { mix } = this.taste;
     if (have('barracks') === 0) this.toFacility('barracks', 1.5);
     if (have('garage') === 0 && this.time > 240 && (mix.armour ?? 0) > 0) this.toFacility('garage', (mix.armour ?? 0) >= 2 ? 1.3 : 0.7);
+    if (have('garage') === 0 && this.taste.keen?.includes('armour')) this.toFacility('garage', 1.9, true);
     if (have('barracks') === 1 && v.goods.money > 500) this.toFacility('barracks', 0.8);
     if (have('workshop') === 0 && this.taste.build > 1) this.toFacility('workshop', 0.9);
   }

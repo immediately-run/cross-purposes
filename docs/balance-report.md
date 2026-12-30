@@ -53,6 +53,8 @@ stronger army then in 61%.
 
 **What fails or is weak:**
 
+- **Armoured cars are not weak, but far too strong**: bots just never buy them. A [later study](unit-and-fun-study.md) found this, and that trucks are worth
+  their price. What follows is how it looked at first.
 - **Trucks and armoured cars add nothing for bots.** They build about half a truck and hardly any armoured car a match, so this says as much about the
   bots as about the units. People may find a use. If they do not, both can go.
 - **Few contracts end in a photo finish.** When one is won, the second has 35% of what was needed on average, and at least 80% in
