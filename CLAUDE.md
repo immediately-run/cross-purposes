@@ -17,7 +17,7 @@ together with the rules.
 | `src/lib/advice.ts` | What the game tells a player to do next, and does for them. Check with `node tools/balance/advice.ts` |
 | `src/data/places.ts` | The places to play and what things are called there. Texts say `{water}` or `{stop}` and go through `say` |
 | `tools/map/` | Makes the map of each place from OpenStreetMap. `cities.py` has what is special about it |
-| `tools/balance/` | Plays matches without graphics: `report.ts` for whole matches, `trace.ts` to follow one, `duel.ts` for what one thing is worth, `fun.ts` for how long a match stays open, `deals.ts` for how fair the starts are |
+| `tools/balance/` | Plays matches without graphics: `report.ts` for whole matches, `trace.ts` to follow one, `duel.ts` for what one thing is worth, `fun.ts` for how long a match stays open, `deals.ts` for how fair the starts are, `gifts.ts` for what a unit is worth, `compare.ts` for versions of the rules side by side. Findings and proposals: `docs/unit-and-fun-study.md` |
 
 ## Rules of the platform
 
