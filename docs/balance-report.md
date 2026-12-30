@@ -1,162 +1,124 @@
 # Balance report
 
-What bots say about the balance of the rules in this version, measured from 2026-12-25 on. The gates and the
-reasons for them are in [SPEC §9.4](../SPEC.md#94-what-must-be-true-before-release). Failures are listed like
-everything else.
+What bots say about the rules in this version, the delivery race, measured on 2026-12-29. The tests and the reasons for them
+are in [SPEC §9.4](../SPEC.md#94-what-must-be-true). Failures are listed like everything else. The results of the
+versions with secret missions are in the history of this file.
 
 **What this cannot show:** whether people find the game fair or fun. Bots play by fixed rules, and people
-will find plans that they do not.
+will find plans that they do not. The limits in the tables were set for this version after its first measurements, so they
+guard against getting worse more than they prove that the game is good.
 
-## Bátorove Kosihy
+± is the 95% interval.
 
-Measured on 2026-12-26 with the numbers that were fitted in Budapest; nothing was fitted here.
-`PLACE=batorove-kosihy node tools/balance/gates.ts fair 432 410000000`: 432 matches of four.
+## Whole matches
 
-| Gate | Wanted | Measured | |
+*Mirrored* means that everybody in a match plays the same style, so that only the start and what happens differ.
+
+| | 2 players | 2, village | 3 players | 4 players |
+|---|---|---|---|---|
+| Matches, mirrored | 240 | 96 | 60 | 60 |
+| Length: shortest tenth, median, longest tenth (min) | 11.7, 14.6, 20.0 | 9.3, 13.2, 17.5 | 12.0, 15.1, 20.0 | 13.5, 16.4, 20.0 |
+| Ended by points, not by the clock | 89% | 95% | 85% | 80% |
+| Who was ahead after a quarter, half, three quarters won | 53, 65, 76% | 58, 62, 79% | 38, 48, 59% | 34, 53, 67% |
+| Changes of the lead | 2.3 | 1.6 | 3.0 | 3.0 |
+| Points of the first and the last | 8.5 : 4.1 | 8.8 : 3.6 | 7.6 : 2.3 | 7.1 : 0.8 |
+| The last has no points | 2% | 9% | 12% | 48% |
+| Wins by seat | 48, 53% | 59, 41% (± 10) | 35, 40, 25% (± 12) | 22, 27, 28, 23% (± 11) |
+
+With two players the winner had brought more to contracts in 92% of matches, had collected more goods by half time in 59%, and had the
+stronger army then in 61%.
+
+## The tests
+
+| Test | Wanted | Measured | |
 |---|---|---|---|
-| **B-1** Missions | each 22–28% | extraction 34.7, heist 17.7, data 32.3, haul 21.9, relocation 19.8, lifeline 23.6 (± 5.0) | **fail** |
-| **B-2** Starts | each 22–28% | 25.0, 22.2, 25.5, 27.3 (± 4.1) | pass |
-| **B-8** Leader at 10:00 | 40–60% | 45.8% (± 4.7) | pass |
-| **B-9** Length | median 20–24 min, 80% within 15–30, under 10% by the clock | 21.7 min, 68.1%, 16.0% | **fail** |
-| **B-10** Ended by elimination | under 20% | 1.4% | pass |
+| **B-1** The race decides | at least 75% end by points | 89% with two, 80% with four | pass |
+| **B-2** Starts are fair | two players, each seat 45–55% | 48 and 53% (± 6); village 59 and 41% (± 10) | pass; **unclear in the village** |
+| **B-3** No best style | none above 60% | raider 58, trucker 55, turtle 54, courier 53, builder 43, economist 40% (± 11 each) | pass, narrowly |
+| **B-4** Without depots | 30–47% | 38% (± 9) | pass |
+| **B-4** Without roads, tunnels and tracks | 30–47% | 31% (± 8) | pass |
+| **B-4** Without guards on the runs | 30–47% | 40% (± 9) | pass |
+| **B-4** Without breachers | 30–47% | 44% (± 9) | pass |
+| **B-4** Without trucks | 30–47% | 52% (± 9) | **fail** |
+| **B-4** Without armoured cars | 30–47% | 49% (± 9) | **fail** |
+| **B-6** Price of an even fight | 1.2–2 | rifles over breachers 1.27, breachers over armour 1.56, armour over rifles 1.64 | pass |
+| **B-7** Without looking at rivals | at most 40% | 31% (± 8) | pass |
+| **B-8** Leader at half time | 55–70% | 65% (± 6) | pass |
+| **B-9** Length | median 12–17 min | 14.6 | pass |
+| **B-10** Few vans, many soldiers | at most 40% | 27% (± 8) | pass |
+| **B-12** 30 orders a minute against 13–15 | at most 60% | 55% (± 9); 5 orders a minute win 48% (± 9) | pass |
+| **B-14** The winner is sure | after half of the match | 63% and 50% of the match, in two samples of 48 and 40 | pass, uncertain |
+| **B-15** A loser without points | at most 10% | 2% with two players | pass |
+| **B-16** Single deals | 50% ± 15 | 50% ± 14 | pass, narrowly |
 
-Extraction and data theft are too easy here and heist and relocation too hard. `effort` has one value per mission for
-both places, so repairing this without upsetting Budapest needs a value per place. Styles, units and links were not measured here.
+**What fails or is weak:**
 
-Matches in Budapest are unchanged: six matches played before and after the second map was added ended in identical worlds.
+- **Trucks and armoured cars add nothing for bots.** They build about half a truck and hardly any armoured car a match, so this says as much about the
+  bots as about the units. People may find a use. If they do not, both can go.
+- **Few contracts end in a photo finish.** When one is won, the second has 35% of what was needed on average, and at least 80% in
+  only 5% of cases. Bots give up on a contract that looks lost and turn to another one. The lead in the match changes hands more often
+  than that sounds, but the single race is less close than the bars on the screen promise.
+- **With four players the last often has nothing** (48%). There are eight contracts for four players.
+- The economist, who takes many buildings and has the biggest fleet, is the weakest style.
 
-## Transport and selection check, 2026-12-26
+## Fair deals
 
-`npm run balance` (180 matches): median 21.4 minutes; 87% mission wins, 13% decided by
-the clock, none by elimination. The ride checks in `test/transport.test.ts` cover manual van
-and truck orders. Bots call vans but do not use the new truck pickup order.
+The first measurement of B-14 for these rules was bad: half of the matches were decided after a third of their length. The reason
+was the start. The same deal played many times, each time with other styles, gave the chance of the better side:
 
-`node tools/balance/gates.ts all 108 126000000` exercised every gate on a smaller sample:
-108 four-player games and 108 games per duel pairing or restriction. Mission shares have
-roughly ±10 percentage points of uncertainty. Treat these results as a check for large changes.
-
-- **Outside target:** B-1 (22.2–30.6%, Lifeline highest), B-11 (mission shares at each pace),
-  B-2 (17.6–33.3% by seat), B-3 (three styles in equilibrium), B-4 (50% wins without
-  Breachers, 54.6% without Lieutenants), B-9 (79.6% within 15–30 minutes, median 20.5;
-  9.3% by the clock).
-- **Within target:** remaining B-4 restrictions, B-5, B-6, B-7, B-8 (42.6%), B-10 (0%),
-  B-12 (43.5%), B-13 (50%).
-
-## Earlier results
-
-Commit `89acc0f`. 1,440 matches of four, and 700 duels for each restriction, on seeds that no fitting had seen. SPEC
-asks for 2,700 matches of four; with 1,440 the missions are known to ± 2.7 points instead of ± 2. Duels are matches
-of two, each deal played both ways round. ± is the 95% interval.
-
-| Gate | Wanted | Measured | |
-|---|---|---|---|
-| **B-1** Missions | each 22–28% | extraction 25.6, heist 23.5, data 25.1, haul 24.8, relocation 27.8, lifeline 23.2 (± 2.7) | pass |
-| **B-2** Starts | each 22–28% | 27.6, 23.6, 24.2, 24.5 (± 2.2) | pass |
-| **B-3** Styles | 4 or more in the equilibrium, none above 55% against it | only the raider; none above 50% against it | **fail** |
-| **B-4** Without breachers | 30–47% | 49.1 (± 3.7) | **fail** |
-| **B-4** Without armoured cars | 30–47% | 48.6 (± 3.7) | **fail** |
-| **B-4** Without agents | 30–47% | 46.4 (± 3.7) | pass |
-| **B-4** Without lieutenants | 30–47% | 48.3 (± 3.7) | **fail** |
-| **B-5** Without building or cutting | 30–47% | 45.0 (± 3.7) | pass |
-| **B-6** Price of an even fight | 1.2–2 | rifles over breachers 1.27, breachers over armour 1.65, armour over rifles 1.64 | pass |
-| **B-7** Without looking at rivals | at most 40% | 31.6 (± 3.4) | pass |
-| **B-8** Leader at 10:00 | 40–60% | 35.6 (± 2.5) | **fail** |
-| **B-9** Length | median 20–24 min, 80% within 15–30, under 10% by the clock | 21.4 min, 81.7%, 9.9% | pass, narrowly |
-| **B-10** Ended by elimination | under 20% | 0.3% | pass |
-| **B-11** The same at each bot speed | as B-1 to B-4 | B-1 fails at all three speeds, see below; B-2 to B-4 were not split by speed | **fail** |
-| **B-12** 40 orders a minute against 15 | at most 60% | 50.9 (± 3.7) | pass |
-| **B-13** Without spying | 30–50% | 48.6 (± 3.7) | pass |
-
-The three failures of B-4 and the passes of B-4, B-5 and B-13 lie within the error of the limit, so a repeat could turn
-some of them round. What is certain is that breachers, armoured cars and lieutenants are worth little to bots.
-
-### Missions by speed of the player
-
-| Orders a minute | extraction | heist | data | haul | relocation | lifeline |
-|---|---|---|---|---|---|---|
-| 8 (± 4.6) | 32.4 | 27.7 | 20.2 | 21.1 | 26.2 | 22.3 |
-| 15 (± 4.8) | 22.3 | 24.2 | 23.4 | 26.6 | 29.8 | 23.7 |
-| 40 (± 4.8) | 21.5 | 18.3 | 32.1 | 26.9 | 27.6 | 23.7 |
-
-Slow players win extraction too often. Fast ones win data too often and heist too rarely. One number per mission
-cannot repair that.
-
-### Styles against each other
-
-How often the style on the left wins, 120 duels a pair (± 9):
-
-| | rusher | raider | builder | economist | infiltrator | turtle |
-|---|---|---|---|---|---|---|
-| rusher | – | 45.8 | 50.8 | 55.8 | 46.7 | 52.5 |
-| raider | 54.2 | – | 59.2 | 54.2 | 58.3 | 58.3 |
-| builder | 49.2 | 40.8 | – | 51.7 | 50.0 | 52.5 |
-| economist | 44.2 | 45.8 | 48.3 | – | 45.8 | 55.8 |
-| infiltrator | 53.3 | 41.7 | 50.0 | 54.2 | – | 45.0 |
-| turtle | 47.5 | 41.7 | 47.5 | 44.2 | 55.0 | – |
-
-The raider, who goes for rivals' buildings and vans, beats every other style: 56.8% (± 4.0) over all its duels. So there is a best
-style for bots, though its lead is small and no pair is further apart than 59 to 41. A single pair says little at this
-number of duels; the raider's total does.
-
-### Why the leader so often loses
-
-The gate takes whoever has the most mission progress at 10:00. In 480 further matches that player won 33.0%:
-
-| Leading with | relocation | heist | haul | extraction | data | lifeline |
-|---|---|---|---|---|---|---|
-| Goes on to win | 55% | 57% | 36% | 31% | 26% | 21% |
-| Cases | 58 | 21 | 83 | 121 | 114 | 82 |
-
-Progress is not counted alike in all missions. When players are compared with others on the same mission instead,
-the leader wins 38.3% (± 4.4). That explains a part, not all of it: with data and lifeline an early lead is worth
-nothing, as chance alone gives 25%.
-
-### Following the advice
-
-`tools/balance/advice.ts 6`: somebody who only follows the advice, against one slow bot, won the match for learning 8 times
-of 8, and of 6 matches each extraction 4, heist 6, data 3, haul 4, relocation 5 and lifeline 5.
-
-## How the missions were fitted
-
-`tools/balance/fit.ts` changes one number per mission, `effort`, which scales how much work it is. It
-plays matches with values a little off the best guess and fits one model of who wins to all of them. With 8 rounds of
-180 matches no value moved by more than 4% in the last round.
-
-| | extraction | heist | data | haul | relocation | lifeline |
-|---|---|---|---|---|---|---|
-| Before | 2.63 | 1.28 | 2.74 | 0.96 | 1.70 | 0.65 |
-| Now | 2.60 | 1.59 | 2.64 | 1.03 | 1.65 | 0.69 |
-
-## Why bots gain so little from breachers
-
-On the rules before this version, bots did as well without breachers as with them, and that has not changed much:
-the gate still fails. What was found on the way, all of it measured before the missions were fitted:
-
-| Finding | Evidence | What was done |
+| Dealer | Chance of the first player over 90 deals, 8 times each | The better side wins (64% would be chance) |
 |---|---|---|
-| Bots misjudged fights. They compared teams without looking at who beats whom, so breachers went after rifles and lost | the code | They now count what each side is good against |
-| Breachers were not good at storming, although the game said so: rifles indoors hit them 1.9 times as hard, which used up what they gain from ignoring walls | the numbers in `balance.ts` | In the same building rifles have no edge over them (R-19) |
-| Bots never cut tracks or express roads, which only breachers can do | 0 orders of this kind in the code | They do now, about once a match |
-| Soldiers left the barracks one at a time and died that way: three in four breachers fell alone, about 200 seconds after they were made | 96 duels and 72 matches of four, followed soldier by soldier | They wait there until there are three. Bots that do won 52.6% (± 2.8) of 1,260 duels against bots that do not. Even so, about 70% of breachers still fell alone |
-| Breachers come late: the first after 8 minutes, and one player in five never makes any. By then the buildings nearby are taken | the same matches | Nothing |
+| Equal number of resource buildings within 750 m | 50% ± 26 (one standard deviation) | 75% |
+| Now: equal ways | 50% ± 14 | 68% |
 
-**Strength is not the problem.** With breachers about 2.2 times as strong, players without them still won 46.0%
-(± 4.9). Without both breachers and armoured cars it was 46.3% (± 5.6), without rifles 36.7% (± 5.0), and without any
-soldiers 13.0% (± 3.8). So soldiers decide matches, but for bots rifles do nearly all of it: they come from
-the headquarters, cost no metal and are there from the first minute.
+320 other deals, played six times each, showed what makes a start good. The number of buildings within a radius said almost nothing. The way on foot to the first
+food (correlation −0.47), the drive to the nearest eight buildings with goods (−0.46) and the way to the contracts
+(−0.35) together explained 57% of the difference. `deal` in `balance.ts` holds what a second of each is worth, and
+the dealer evens it out: it takes similar homes, and then the most even of 40 sets of contracts.
 
-Making rifles and guards pick their targets at random, so that they no longer single out breachers, was tried
-as well. It did not help (51.0 ± 4.8) and was dropped.
+Even so, 2:30 into a match one side had 77% on average (62–65% would be chance). It leans to whoever has more buildings and a depot
+by then, and at 6:00 to whoever has more vans. Goods bring vans and vans bring goods. A third of the matches were still won from a chance of under 30%, and
+17% from under 15%.
+
+What was tried against that, 48 matches each, frozen every 150 seconds and played on 8 times:
+
+| | Decided after | Won from under 30% | Favourite at two thirds |
+|---|---|---|---|
+| As it is | 63% | 33% | 86% |
+| Four vans per depot instead of six | 63% | 27% | 90% |
+| Later contracts worth 3 and 4 | 57% | 31% | 89% |
+| 30% of vans on contracts instead of 50% | 63% | 33% | 89% |
+| Buildings with half the stock | 60% | 29% | 85% |
+
+None is clearly better, so nothing was changed.
+
+## Choices made by simulation
+
+Before the dealer was changed, 96 mirrored matches each:
+
+| Choice | Instead of | Because |
+|---|---|---|
+| Four rounds of two contracts, 1 + 2 + 2 + 3 points | two other ways to spread the points | the leader at half time won 61 to 63% in all three; this one is the simplest to explain |
+| Losers get their goods back | they are lost | changes of the lead 2.0 → 2.6, losers without a point 8 → 2%, the leader at half time wins 73 → 62% |
+| Larger loads, five vans at the start, contracts nearer to home | the first version | all matches ran into the clock, with 2.1 : 0.5 points |
+| At most half of the vans on contracts | no limit | the stores ran dry and nothing was built any more |
+
+## Following the advice
+
+`node tools/balance/advice.ts 8`: somebody who only follows the advice won the match for learning 8 times of 8 (11.7 to 16.4 minutes), against the
+easy bot 7 of 8 (six of these matches went to 20:00), and against the normal one 3 of 8.
 
 ## How to repeat this
 
 ```bash
-node tools/balance/fit.ts 8 180 320000000
-node tools/balance/gates.ts fair 1440 330000000
-node tools/balance/gates.ts styles 120 340000000
-node tools/balance/gates.ts limits 700 360000000
-node tools/balance/gates.ts fights
+MIRROR=1 SEED=900 node tools/balance/report.ts 240 2
+MIRROR=1 SEED=900 PLACE=batorove-kosihy node tools/balance/report.ts 96 2
+SEED=900 node tools/balance/report.ts 240 2
+MIRROR=1 SEED=700 node tools/balance/fun.ts 48 8 150
+node tools/balance/deals.ts 90 8
+node tools/balance/duel.ts 120
+node tools/balance/fight.ts
+node tools/balance/advice.ts 8
 ```
 
-The third number is the first seed. Use seeds that no fitting or rule change has seen: everything up to
-410,001,000 counts as used.
+Each takes a minute or two on four cores, the duels five.

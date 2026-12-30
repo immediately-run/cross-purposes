@@ -5,7 +5,7 @@ import { HELP } from '../data/help.ts';
 import { say } from '../data/places.ts';
 import { advise } from '../lib/advice.ts';
 import { placesFor, priceAt, takeFor, type Convertible } from '../lib/build.ts';
-import { describe, FACILITY, LINK, nextStep, siteName, thePlace, type News } from '../lib/describe.ts';
+import { describe, FACILITY, LINK, siteName, thePlace, type News } from '../lib/describe.ts';
 import { buzz, playSound } from '../lib/sound.ts';
 import { workerName } from '../lib/teams.ts';
 import { rideChoices } from '../lib/transport.ts';
@@ -18,16 +18,15 @@ import { NEUTRAL, type Command, type LinkKind } from '../sim/types.ts';
 import type { TeamView, View } from '../sim/view.ts';
 import BuildSheet from '../ui/BuildSheet.tsx';
 import Coach from '../ui/Coach.tsx';
+import ContractsSheet from '../ui/ContractsSheet.tsx';
 import Cost from '../ui/Cost.tsx';
 import HelpList from '../ui/HelpList.tsx';
 import Icon from '../ui/Icon.tsx';
 import { Lines } from '../ui/lines.ts';
 import MenuSheet from '../ui/MenuSheet.tsx';
 import Minimap from '../ui/Minimap.tsx';
-import MissionSheet from '../ui/MissionSheet.tsx';
 import Results from '../ui/Results.tsx';
 import { plan } from '../ui/shadow.ts';
-import RivalsSheet from '../ui/RivalsSheet.tsx';
 import SiteSheet from '../ui/SiteSheet.tsx';
 import TeamBar from '../ui/TeamBar.tsx';
 import TeamPanel from '../ui/TeamPanel.tsx';
@@ -54,7 +53,7 @@ type Mode =
   /** Wreck a bridge or link; asks once more, because it cannot be taken back. */
   | { t: 'cut'; team: number; bridge: number; edge: number };
 
-type Sheet = 'mission' | 'rivals' | 'build' | 'menu' | 'help' | 'site';
+type Sheet = 'contracts' | 'build' | 'menu' | 'help' | 'site';
 
 const NEWS_MS = 5200;
 
@@ -70,11 +69,11 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
   const [team, setTeam] = useState(-1);
   const [site, setSite] = useState(-1);
   const [mode, setMode] = useState<Mode | null>(null);
-  const [sheet, setSheet] = useState<Sheet | null>('mission');
+  const [sheet, setSheet] = useState<Sheet | null>('contracts');
   const [begun, setBegun] = useState(false);
   const [undo, setUndo] = useState<{ team: number; id: number } | null>(null);
   const [news, setNews] = useState<Array<News & { id: number }>>([]);
-  /** Advice is on from the start; whoever hides it finds it again in the mission. */
+  /** Advice is on from the start; whoever hides it finds it again among the contracts. */
   const [advised, setAdvised] = useState(true);
   const [worker, setWorker] = useState(-1);
   const [tab, setTab] = useState('units');
@@ -90,11 +89,10 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
   const vehicle = driver && view.workers.find((w) => w.id === driver.id);
   const rides = (mode?.t === 'load' || mode?.t === 'ride') && (chosen || staff)
     ? rideChoices(view, (chosen ?? staff)!, mode.t === 'load') : [];
-  const sources = mode?.t === 'collect' ? view.sites.flatMap((s, i) =>
-    s.owner === view.me && !s.facility && city.sites[i].kind in view.goods ? [i] : []) : [];
-  const step = useMemo(() => nextStep(view, city), [view, city]);
+  const supplied = view.routes.flatMap((r) => (r.kind === 'haul' ? [r.to] : []));
+  const sources = mode?.t === 'collect' ? [...supplied, ...view.sites.flatMap((s, i) =>
+    s.owner === view.me && !s.facility && city.sites[i].kind in view.goods ? [i] : [])] : [];
   const advice = useMemo(() => (advised ? advise(view, city) : null), [advised, view, city]);
-  const out = view.players[view.me].out;
 
   const send = useCallback(
     (c: Command) => {
@@ -165,7 +163,6 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
     const c = rides.find((option) => option.id === id)?.order;
     if (!c) return;
     send(c);
-    if (c.t === 'pickup') select(mine.find((t) => t.id === c.team));
     setMode(null);
   };
 
@@ -199,7 +196,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
       if (begun) setSheet(null);
       return;
     }
-    if (out || view.over) return;
+    if (view.over) return;
     const ours = hit.teams.find((id) => mine.some((t) => t.id === id));
     if (mode?.t === 'ride' || mode?.t === 'load') {
       const target = [...hit.workers, ...hit.teams].find((id) => rides.some((r) => r.id === id && r.order));
@@ -258,7 +255,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
   };
 
   const hold = (hit: Hit) => {
-    if (mode || out || view.over || (sheet && sheet !== 'site')) return;
+    if (mode || view.over || (sheet && sheet !== 'site')) return;
     buzz(25);
     if (chosen) order(hit, true);
     else {
@@ -291,7 +288,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
     const { link } = typeof preview === 'object' && preview ? preview : { link: null };
     const ends = mode?.t === 'link' && mode.from >= 0 && mode.to >= 0 ? [city.nodes[mode.from], city.nodes[mode.to]] : null;
     s.highlights = {
-      ...NOTHING, team, worker, point: point && performance.now() < point.until ? point : null, site: sheet === 'site' ? site : -1, targets: out ? [] : step.sites, choices,
+      ...NOTHING, team, worker, point: point && performance.now() < point.until ? point : null, site: sheet === 'site' ? site : -1, targets: supplied, choices,
       start: mode?.t === 'link' ? mode.from : -1,
       plan: mode?.t === 'link' && ends
         ? { kind: mode.kind, ok: link !== null, points: link && link.points.length > 0 ? [ends[0].x, ends[0].y, ...link.points, ends[1].x, ends[1].y] : [ends[0].x, ends[0].y, ends[1].x, ends[1].y] }
@@ -362,7 +359,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
 
   // ---- a player alone stops the clock by opening a menu or reading the briefing
   useEffect(() => {
-    session.pause(sheet === 'menu' || sheet === 'help' || (!begun && sheet === 'mission'));
+    session.pause(sheet === 'menu' || sheet === 'help' || (!begun && sheet === 'contracts'));
   }, [session, sheet, begun]);
 
   useEffect(() => {
@@ -429,7 +426,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
   };
 
   const close = () => {
-    if (sheet === 'mission') setBegun(true);
+    if (sheet === 'contracts') setBegun(true);
     setSheet(null);
     setSite(-1);
   };
@@ -462,7 +459,8 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
 
       <div className="top-area">
         <div ref={top}>
-          <TopBar view={view} step={step} onMission={() => { setMode(null); setSheet(sheet === 'mission' && begun ? null : 'mission'); }} onMenu={() => { setMode(null); setSheet('menu'); }} />
+          <TopBar view={view} city={city} site={sheet === 'site' ? site : -1} onContracts={() => { setMode(null); setSheet(sheet === 'contracts' && begun ? null : 'contracts'); }}
+            onContract={(s) => { if (!begun) return; setMode(null); setTeam(-1); setWorker(-1); setSite(s); setSheet('site'); lookAt(s); playSound('tap'); }} onMenu={() => { setMode(null); setSheet('menu'); }} />
         </div>
         <div className="news" role="status">
           {!view.over && news.map((n) => (
@@ -479,7 +477,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
       <div className="bottom" ref={bottom}>
         <div className="above">
           <div className="corner">
-            {!sheet && <Minimap city={city} view={view} stage={stage} targets={step.sites} />}
+            {!sheet && <Minimap city={city} view={view} stage={stage} />}
             <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
               © OpenStreetMap contributors
             </a>
@@ -499,25 +497,21 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
                 Undo
               </button>
             )}
-            {!sheet && !out && view.intel.length > 0 && <button type="button" className="round" aria-label="Rivals and their missions" onClick={() => { setMode(null); setSheet('rivals'); }}>
-              <Icon name="eye" />
-            </button>}
             {!sheet && <button type="button" className="round" aria-label="Zoom to the whole city and back" onClick={() => stage.current?.toggleZoom()}>
               <Icon name="layers" />
             </button>}
           </div>
         </div>
 
-        {advice && begun && !sheet && !mode && !chosen && !staff && !out && !view.over && <Coach advice={advice} onShow={show} onDo={doIt} onHide={() => setAdvised(false)} />}
+        {advice && begun && !sheet && !mode && !chosen && !staff && !view.over && <Coach advice={advice} onShow={show} onDo={doIt} onHide={() => setAdvised(false)} />}
 
-        {sheet === 'mission' && <MissionSheet view={view} city={city} step={step} first={!begun} send={send} onShow={(s) => { lookAt(s); setBegun(true); setSheet(null); }} onClose={close} advised={advised} onAdvice={() => { setAdvised(!advised); setSheet(null); }} />}
-        {sheet === 'rivals' && <RivalsSheet view={view} city={city} send={send} onClose={close} onShow={(s) => { setSheet(null); lookAt(s); setPoint({ x: city.sites[s].x, y: city.sites[s].y, team: -1, until: performance.now() + 7000 }); }} />}
+        {sheet === 'contracts' && <ContractsSheet view={view} city={city} first={!begun} send={send} onShow={(s) => { setSheet(null); lookAt(s); setPoint({ x: city.sites[s].x, y: city.sites[s].y, team: -1, until: performance.now() + 7000 }); }} onClose={close} advised={advised} onAdvice={() => { setAdvised(!advised); setSheet(null); }} />}
         {sheet === 'build' && <BuildSheet view={view} city={city} tab={tab} onTab={setTab} onFacility={chooseFor} send={send} onClose={close} onKind={(kind) => { setMode({ t: 'link', kind, from: -1, to: -1 }); setSheet(null); setTeam(-1); setWorker(-1); }} />}
         {sheet === 'site' && site >= 0 && (
-          <SiteSheet key={site} view={view} city={city} site={site} step={step} send={(c) => { send(c); if (c.t === 'go') { setTeam(c.team); close(); } }} onClose={close} onDepot={() => { setMode({ t: 'depot', site }); setSheet(null); }} />
+          <SiteSheet key={site} view={view} city={city} site={site} send={(c) => { send(c); if (c.t === 'go') { setTeam(c.team); close(); } }} onClose={close} onDepot={() => { setMode({ t: 'depot', site }); setSheet(null); }} />
         )}
         {sheet === 'menu' && (
-          <MenuSheet solo={ui.solo} isHost={ui.isHost} muted={muted} onMuted={onMuted} onHelp={() => setSheet('help')} onEnd={ui.solo ? onLeave : session.toLobby} onLeave={onLeave} onClose={() => setSheet(begun ? null : 'mission')} />
+          <MenuSheet solo={ui.solo} isHost={ui.isHost} muted={muted} onMuted={onMuted} onHelp={() => setSheet('help')} onEnd={ui.solo ? onLeave : session.toLobby} onLeave={onLeave} onClose={() => setSheet(begun ? null : 'contracts')} />
         )}
         {sheet === 'help' && (
           <section className="sheet" aria-label="How to play">
@@ -526,7 +520,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
                 <h2>How to play.</h2>
                 <p>{HELP.length} things to know.</p>
               </div>
-              <button type="button" className="close" aria-label="Close" onClick={() => setSheet(begun ? null : 'mission')}>
+              <button type="button" className="close" aria-label="Close" onClick={() => setSheet(begun ? null : 'contracts')}>
                 <Icon name="close" />
               </button>
             </header>
@@ -538,7 +532,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
           <section className="panel" aria-label="What to do">
             <p className="panel-title">
               {mode.t === 'move' && 'Tap a destination on the map'}
-              {mode.t === 'collect' && 'Collect from one site'}
+              {mode.t === 'collect' && 'Work for one building only'}
               {mode.t === 'ride' && 'Choose a vehicle'}
               {mode.t === 'load' && 'Choose a team to pick up'}
               {mode.t === 'link' && LINK[mode.kind].name}
@@ -548,8 +542,8 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
               {mode.t === 'cut' && (mode.bridge ? `Cut ${city.file.bridges[mode.bridge - 1]}? Nobody can cross until it is repaired.` : 'Cut this link?')}
               <small>
                 {mode.t === 'move' && (chosen ? 'Tap a building to enter it, or a rival to pursue it.' : 'Tap a street or building to drive there.')}
-                {mode.t === 'collect' && (sources.length ? 'Tap a ringed site. Auto lets the van serve other sites again.' : 'Take a bank, market, fuel station or metal works first.')}
-                {(mode.t === 'ride' || mode.t === 'load') && (rides.length ? 'Pick below or on the map, then tap where to go.' : mode.t === 'ride' ? 'Build a van at headquarters or a truck at a garage.' : 'You need a team on foot.')}
+                {mode.t === 'collect' && (sources.length ? 'Tap a ringed one. Auto lets it find its own work again.' : 'Take a bank, market, fuel station or metalworks first.')}
+                {(mode.t === 'ride' || mode.t === 'load') && (rides.length ? 'Pick below or on the map, then tap where to go.' : mode.t === 'ride' ? 'Build a van at headquarters or a depot.' : 'You need a team on foot.')}
                 {mode.t === 'link' && (mode.from < 0 ? say(city.words, LINK[mode.kind].start) : mode.to < 0 ? say(city.words, LINK[mode.kind].end) : typeof preview === 'string' ? `${{ path: 'No way through there', length: `Too long: ${LINK[mode.kind].name.toLowerCase()}s have a limit`, busy: 'There is one already', place: mode.kind === 'track' ? 'Both ends must be buildings of yours' : mode.kind === 'pontoon' ? `It has to cross the ${city.words.water}` : 'Not there' }[preview as string] ?? 'Not there'}.` : preview ? `${Math.round(preview.link.length)} m, ${preview.metal} metal, about ${Math.round(preview.seconds)} s` : '')}
                 {mode.t === 'depot' && 'Tap your headquarters or a depot.'}
                 {mode.t === 'join' && 'Tap it below or on the map.'}
@@ -608,7 +602,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
           <TeamPanel key={chosen.id} team={chosen} own={own} canSplit={mine.length < TEAM_LIMIT} others={mine.length - 1} words={city.words}
             metro={lines.rideOf(view, chosen.id)?.map((s) => city.sites[s].name)} van={vehicle && workerName(view, vehicle)} send={send} onJoin={() => setMode({ t: 'join', team })}
             onMove={() => setMode({ t: 'move' })} onClose={() => select(undefined)}
-            onTransport={() => setMode({ t: chosen.kinds.includes('truck') ? 'load' : 'ride' })} />
+            onTransport={() => setMode({ t: 'ride' })} />
         )}
 
         {!sheet && !mode && staff && ownStaff && (
@@ -617,7 +611,7 @@ export default function Play({ session, ui, view, muted, onMuted, onLeave }: Pro
             onBuild={() => { setTab('buildings'); setSheet('build'); }} />
         )}
 
-        {!out && !view.over && <TeamBar view={view} selected={staff ? worker : team} hint={point?.team ?? -1} onTeam={barTeam} onWorker={barWorker} building={sheet === 'build' || mode?.t === 'link'} onBuild={() => { setMode(null); setSheet(sheet === 'build' ? null : 'build'); }} />}
+        {!view.over && <TeamBar view={view} selected={staff ? worker : team} hint={point?.team ?? -1} onTeam={barTeam} onWorker={barWorker} building={sheet === 'build' || mode?.t === 'link'} onBuild={() => { setMode(null); setSheet(sheet === 'build' ? null : 'build'); }} />}
       </div>
 
       {showResults && !hidden && (

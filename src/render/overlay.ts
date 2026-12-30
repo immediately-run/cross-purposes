@@ -39,7 +39,7 @@ export interface Drawing {
   team: number;
   worker: number;
   site: number;
-  /** Sites to point out: mission targets, or the choices for the next tap. */
+  /** Sites to point out: contracts we supply, or the choices for the next tap. */
   targets: number[];
   choices: number[] | null;
   /** Junctions to choose from while building. */
@@ -48,7 +48,7 @@ export interface Drawing {
   marks: Mark[];
   /** A place to point at with an arrow. */
   point: { x: number; y: number } | null;
-  lines: { orders: Array<{ points: number[]; ride: number[] | null }>; routes: Array<{ points: number[]; mission: boolean; strong: boolean }>; links: Array<{ kind: LinkKind; owner: number; points: number[] }> };
+  lines: { orders: Array<{ points: number[]; ride: number[] | null }>; routes: Array<{ points: number[]; haul: boolean; strong: boolean }>; links: Array<{ kind: LinkKind; owner: number; points: number[] }> };
 }
 
 const paths = new Map<IconName, Path2D>();
@@ -81,9 +81,8 @@ export function outline(ctx: CanvasRenderingContext2D, shape: Shape, x: number, 
   }
 }
 
-const RANK: UnitKind[] = ['head', 'truck', 'armour', 'lieutenant', 'agent', 'breachers', 'rifles'];
+const RANK: UnitKind[] = ['head', 'armour', 'breachers', 'rifles'];
 export const faceOf = (t: { kinds: UnitKind[] }): UnitKind => {
-  if (t.kinds.includes('truck')) return 'truck';
   if (t.kinds.includes('head')) return 'head';
   const count = (k: UnitKind) => t.kinds.filter((x) => x === k).length;
   return [...RANK].sort((a, b) => count(b) - count(a) || RANK.indexOf(a) - RANK.indexOf(b))[0];
@@ -100,7 +99,7 @@ export function markerAt(cam: Camera, d: Pick<Drawing, 'hills' | 'placed'>, city
 /** Whether a site is drawn as a full marker or only a dot at this zoom. */
 export const prominent = (cam: Camera, d: Pick<Drawing, 'view' | 'targets' | 'site' | 'choices'>, site: number): boolean => {
   const s = d.view.sites[site];
-  return cam.zoom > 0.3 || d.targets.includes(site) || d.view.intel.some((i) => i.sites.includes(site)) || d.site === site || (s.facility !== null) || (d.choices?.includes(site) ?? false);
+  return cam.zoom > 0.3 || d.targets.includes(site) || d.view.contracts.some((c) => c.site === site && c.closed < 0) || d.site === site || (s.facility !== null) || (d.choices?.includes(site) ?? false);
 };
 
 export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Camera, d: Drawing, now: number): void {
@@ -121,8 +120,8 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
   for (const r of d.lines.routes) {
     trace(r.points);
     ctx.strokeStyle = colorOf(view.me);
-    ctx.globalAlpha = r.strong ? 0.95 : 0.4;
-    ctx.lineWidth = r.strong || r.mission ? 3 : 2;
+    ctx.globalAlpha = r.strong ? 0.95 : r.haul ? 0.65 : 0.35;
+    ctx.lineWidth = r.strong || r.haul ? 3 : 2;
     ctx.setLineDash([3, 7]);
     // The dashes run the way the goods go.
     ctx.lineDashOffset = -(now / 60) % 10;
@@ -200,7 +199,12 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
 
   // ---- sites
   const near = cam.zoom >= FIGURES_FROM;
-  const alarmed = new Map(view.alarms.map((a) => [a.site, a.player]));
+  const contracts = new Map(view.contracts.map((c) => [c.site, c]));
+  /** Rivals that are nearly done with a contract. */
+  const alarmed = new Map(view.contracts.flatMap((c) => {
+    const most = Math.max(...c.have.filter((_, p) => p !== view.me));
+    return c.closed < 0 && most >= c.need * BALANCE.contracts.warnAt ? [[c.site, c.have.findIndex((n, p) => p !== view.me && n === most)] as const] : [];
+  }));
   const slots = view.sites.map((s, i) => ({ s, i, def: city.sites[i] })).sort((a, b) => a.def.y - b.def.y);
   for (const { s, i, def } of slots) {
     const [x, y] = markerAt(cam, d, city, i);
@@ -227,7 +231,9 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
       ctx.globalAlpha = 1;
       continue;
     }
-    const r = s.facility ? 17 : 15;
+    const contract = contracts.get(i);
+    const wanted = contract && contract.closed < 0 ? contract : null;
+    const r = s.facility || wanted ? 17 : 15;
     if (near && !d.placed.some((p) => p.t.inside === i)) {
       // A pole down to the roof says which building it is.
       ctx.beginPath();
@@ -238,12 +244,12 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
       ctx.stroke();
     }
     outline(ctx, shapeOf(s.owner), x, y, r);
-    ctx.fillStyle = s.owner === NEUTRAL ? '#1d1f2b' : color;
+    ctx.fillStyle = wanted ? (view.tick >= wanted.opens ? '#ffd166' : '#5c4b22') : s.owner === NEUTRAL ? '#1d1f2b' : color;
     ctx.fill();
     ctx.lineWidth = d.site === i ? 3.5 : 1.5;
-    ctx.strokeStyle = d.site === i ? '#ffffff' : s.owner === NEUTRAL ? '#6d6a84' : '#0a0b11';
+    ctx.strokeStyle = d.site === i ? '#ffffff' : wanted ? '#0a0b11' : s.owner === NEUTRAL ? '#6d6a84' : '#0a0b11';
     ctx.stroke();
-    icon(ctx, s.facility ?? (def.kind === 'station' ? city.words.icon : def.kind), x, y, 18, s.owner === NEUTRAL ? '#d9d6e8' : '#14101a');
+    icon(ctx, wanted?.res ?? s.facility ?? (def.kind === 'station' ? city.words.icon : def.kind), x, y, 18, wanted ? (view.tick >= wanted.opens ? '#14101a' : '#ffe6a8') : s.owner === NEUTRAL ? '#d9d6e8' : '#14101a');
     if (target || choice) {
       outline(ctx, 'circle', x, y, r + 6);
       ctx.strokeStyle = '#ffffff';
@@ -253,17 +259,20 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
       ctx.stroke();
       ctx.setLineDash([]);
     }
-    // What we know of rivals' plans.
-    const plan = view.intel.find((o) => o.sites.includes(i));
-    if (plan && !choice) {
-      outline(ctx, shapeOf(plan.player), x, y, r + 8);
-      ctx.strokeStyle = colorOf(plan.player);
-      ctx.lineWidth = 2.5;
-      ctx.stroke();
-      icon(ctx, 'eye', x + r + 4, y - r - 2, 15, colorOf(plan.player));
+    if (wanted) {
+      chip(ctx, x + r, y - r + 2, String(wanted.worth), '#ffffff');
+      // The race: a bar for everybody who has brought something.
+      let low = y + r + 5;
+      wanted.have.forEach((n, p) => {
+        if (n === 0) return;
+        bar(ctx, x, low, 32, n / wanted.need, colorOf(p));
+        low += 5;
+      });
+    } else if (contract && contract.winner >= 0) {
+      chip(ctx, x + r, y - r + 2, '', colorOf(contract.winner));
+      icon(ctx, 'check', x + r, y - r + 2, 11, '#14101a');
     }
     if (s.taking > 0) ring(ctx, x, y, r + 3, s.taking, colorOf(s.taker));
-    if (s.tapped) icon(ctx, 'agent', x + r, y + r - 2, 14, colorOf(view.me));
     if (mine && s.queue.length > 0) bar(ctx, x, y + r + 5, 24, 0.5 + 0.5 * Math.sin(now / 300), '#ffffff');
     ctx.globalAlpha = 1;
   }
@@ -333,8 +342,8 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
     const chosen = t.id === d.team;
     const health = t.health.reduce((a, b) => a + b, 0) / t.health.length / 100;
     if (chosen) {
-      // How far its leader inspires.
-      const lead = t.kinds.includes('head') ? BALANCE.lead.head.range : t.kinds.includes('lieutenant') ? BALANCE.lead.lieutenant.range : 0;
+      // How far its Head inspires.
+      const lead = t.kinds.includes('head') ? BALANCE.lead.range : 0;
       if (lead > 0) ground(x, y, lead * cam.zoom, 'rgba(255,209,102,.8)', 2, [6, 6]);
       let [cx, cy, r] = [0, 0, near ? 22 : 19];
       for (let i = 0; i < feet.length; i += 2) [cx, cy] = [cx + (feet[i] * 2) / feet.length, cy + (feet[i + 1] * 2) / feet.length];
@@ -345,7 +354,6 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
       tag(ctx, tx, ty, t.kinds.length, health, color, shapeOf(t.owner), t.led, chosen);
       if (t.ride === 1) icon(ctx, 'van', tx + 38, ty, 19, '#ffffff');
       if (t.ride === 2) icon(ctx, faceOf(t), x, y - headroom(cam) - 8, 16, '#ffffff');
-      if (t.cargo > 0) icon(ctx, t.cargo === 1 ? 'person' : 'object', x, y - headroom(cam) * 1.25 - 8 - 2 * Math.abs(Math.sin(now / 350)), 18, '#ffffff');
       continue;
     }
     const r = 12;
@@ -358,16 +366,6 @@ export function drawOverlay(ctx: CanvasRenderingContext2D, city: City, cam: Came
     icon(ctx, t.ride === 3 ? city.words.icon : faceOf(t), x, y, 14, color);
     if (health < 0.98) bar(ctx, x, y + r + 4, 26, health, health > 0.5 ? '#8fe388' : '#ff6b6b');
     if (t.kinds.length > 1) chip(ctx, x + r - 1, y - r + 1, String(t.kinds.length), color);
-    if (t.cargo > 0) {
-      chip(ctx, x - r + 1, y - r + 1, '', '#ffffff');
-      icon(ctx, t.cargo === 1 ? 'person' : 'object', x - r + 1, y - r + 1, 11, '#14101a');
-    }
-  }
-
-  // A person or object lying in the street.
-  if (view.mission.dropped >= 0) {
-    const n = city.nodes[view.mission.dropped];
-    icon(ctx, view.mission.kind === 'heist' ? 'object' : 'person', X(n.x), Y(n.x, n.y) - 6 - 3 * Math.abs(Math.sin(now / 300)), 26, '#ffffff');
   }
 
   if (d.point) {
@@ -436,8 +434,8 @@ function ring(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, pa
   ctx.stroke();
 }
 
-/** At a team's feet: whose it is, how many they are, how they are, and whether a leader is with them. */
-function tag(ctx: CanvasRenderingContext2D, x: number, y: number, count: number, health: number, color: string, shape: Shape, led: number, chosen: boolean): void {
+/** At a team's feet: whose it is, how many they are, how they are, and whether their Head is near. */
+function tag(ctx: CanvasRenderingContext2D, x: number, y: number, count: number, health: number, color: string, shape: Shape, led: boolean, chosen: boolean): void {
   const wide = 52;
   ctx.beginPath();
   ctx.roundRect(x - wide / 2, y - 13, wide, 27, 7);
@@ -455,7 +453,7 @@ function tag(ctx: CanvasRenderingContext2D, x: number, y: number, count: number,
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(String(count), x, y - 2);
-  if (led > 0) star(ctx, x + 15, y - 2, 7.5, led === 2 ? '#ffd166' : '#d9d6e8');
+  if (led) star(ctx, x + 15, y - 2, 7.5, '#ffd166');
   ctx.fillStyle = '#33364a';
   ctx.fillRect(x - wide / 2 + 4, y + 7, wide - 8, 4);
   ctx.fillStyle = health > 0.5 ? '#8fe388' : '#ff6b6b';

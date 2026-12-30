@@ -107,7 +107,7 @@ export default function Lobby({ session, ui, url, onLeave }: Props) {
         ))}
         {!ui.solo && (
           <p className="hint">
-            A match takes 15 to 30 minutes, for up to {MAX_PLAYERS} players. Phones on the same Wi-Fi connect best; some mobile networks do not allow it.
+            A match takes 10 to 20 minutes, for up to {MAX_PLAYERS} players. Phones on the same Wi-Fi connect best; some mobile networks do not allow it.
           </p>
         )}
         <button type="button" className="link" onClick={onLeave}>

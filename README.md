@@ -1,9 +1,9 @@
 # Cross Purposes
 
-A realtime strategy game on the real streets of Budapest or of Bátorove Kosihy, a village in Slovakia, for phones. Two to four players share one
-city, and each has a different secret mission in it: get somebody out, steal an object, copy data,
-supply a buyer, move the headquarters, or build a rail line and run it. Everybody needs the same
-bridges, banks and fuel stations. The first to finish wins.
+A realtime logistics game on the real streets of Budapest or of Bátorove Kosihy, a village in Slovakia, for phones. The
+city posts contracts, for example 160 metal for a museum, and two to four players race to deliver them. All of it first
+brings the points; second brings nothing but your goods back. Everybody needs the same bridges, banks and fuel stations,
+so build faster roads, guard your vans, and stop those of others. 8 points win.
 
 **Play it on immediately.run:**
 `https://immediately.run/present/github/immediately-run/cross-purposes/main/`
@@ -18,6 +18,7 @@ bridges, banks and fuel stations. The first to finish wins.
 
 | | |
 |---|---|
+| Supply a contract | Tap it at the top, then *Supply*. Vans do the rest |
 | Give an order | Tap one of your teams at the bottom, then a building, a place or a rival |
 | Add another order | Hold instead of tapping |
 | Look around | Drag, pinch, or tap the small map |
@@ -26,7 +27,6 @@ bridges, banks and fuel stations. The first to finish wins.
 | Make a unit, a building, a road | **Build**: it finds the right place or leads you there |
 | Don't know what to do | **Show me** or **Do it for me** in the line of advice |
 | Move people fast | They take the metro or the bus by themselves, drawn as a solid line; for a van, select the team and tap *Ride* |
-| Find out a rival's mission | The eye next to the small map: get an agent close to their Head |
 | Order a van or crew | Tap it, then a place. Otherwise they find their own work |
 | Point something out to everybody | With no team selected, hold |
 
@@ -64,7 +64,7 @@ npm run dev      # open it in two windows to play against yourself
 npm test
 npm run build
 npm run lint
-npm run balance  # how the missions and styles do, in about a minute
+npm run balance  # how matches between bots go
 PLACE=batorove-kosihy npm run balance  # the same in the village
 ```
 

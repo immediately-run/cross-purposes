@@ -1,6 +1,6 @@
 # Working in this repo
 
-Cross Purposes is a realtime strategy game that runs as an immediately.run app: React and TypeScript,
+Cross Purposes is a realtime delivery race that runs as an immediately.run app: React and TypeScript,
 loaded from GitHub and transpiled in the browser. [SPEC.md](SPEC.md) is the design. Change the spec
 together with the rules.
 
@@ -9,7 +9,7 @@ together with the rules.
 | | |
 |---|---|
 | `src/data/balance.ts` | Every number that decides who wins. Nothing else may hold one |
-| `src/sim/` | The rules: pure and deterministic, no browser code. `step.ts` moves time, `commands.ts` takes orders, `view.ts` says what a player may know |
+| `src/sim/` | The rules: pure and deterministic, no browser code. `step.ts` moves time, `contracts.ts` says who wins, `commands.ts` takes orders, `view.ts` says what a player may know |
 | `src/bots/bot.ts` | Bots. They get a `View` and give `Command`s, like a person |
 | `src/net/` | Sessions, WebRTC, handover. `table.ts` is one match with its seats |
 | `src/render/` | WebGL ground and houses, canvas markers, touch |
@@ -17,7 +17,7 @@ together with the rules.
 | `src/lib/advice.ts` | What the game tells a player to do next, and does for them. Check with `node tools/balance/advice.ts` |
 | `src/data/places.ts` | The places to play and what things are called there. Texts say `{water}` or `{stop}` and go through `say` |
 | `tools/map/` | Makes the map of each place from OpenStreetMap. `cities.py` has what is special about it |
-| `tools/balance/` | Plays matches without graphics |
+| `tools/balance/` | Plays matches without graphics: `report.ts` for whole matches, `trace.ts` to follow one, `duel.ts` for what one thing is worth, `fun.ts` for how long a match stays open, `deals.ts` for how fair the starts are |
 
 ## Rules of the platform
 
@@ -38,7 +38,7 @@ together with the rules.
 - `command()` takes whatever another phone sends. Check every field before using it.
 - A player's screen and the bots know only what is in their `View`. Never pass the `World` on.
 - Whatever changes `src/sim/`, `balance.ts` or the bots can upset the balance: run `npm run balance`,
-  and for anything substantial the gates (`node tools/balance/gates.ts`), and update
+  and for anything substantial `duel.ts`, `fun.ts` and `fight.ts` too, and update
   `docs/balance-report.md`. `PLACE=batorove-kosihy` before the command plays there.
 - Touch targets are at least 44 px. Test on a phone-sized window first.
 

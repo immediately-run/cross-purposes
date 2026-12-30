@@ -2,14 +2,15 @@ import { useState } from 'react';
 import { say } from '../data/places.ts';
 import { BALANCE } from '../data/balance.ts';
 import { blocked, FACILITIES, isCheap, priceAt } from '../lib/build.ts';
-import { FACILITY, SITE, siteName, UNIT, unitsText, type Step } from '../lib/describe.ts';
+import { FACILITY, SITE, siteName, UNIT, unitsText } from '../lib/describe.ts';
 import { faceOf } from '../render/overlay.ts';
-import type { City } from '../sim/city.ts';
+import { isPublic, type City } from '../sim/city.ts';
 import { canPay } from '../sim/sim.ts';
 import { NEUTRAL, type Command, type Resource } from '../sim/types.ts';
 import type { View } from '../sim/view.ts';
 import Action from './Action.tsx';
 import Selection from './Selection.tsx';
+import ContractCard from './ContractCard.tsx';
 import Cost from './Cost.tsx';
 import Icon from './Icon.tsx';
 
@@ -17,13 +18,12 @@ interface Props {
   view: View;
   city: City;
   site: number;
-  step: Step;
   send: (c: Command) => void;
   onDepot: () => void;
   onClose: () => void;
 }
 
-export default function SiteSheet({ view, city, site, step, send, onDepot, onClose }: Props) {
+export default function SiteSheet({ view, city, site, send, onDepot, onClose }: Props) {
   const [detail, setDetail] = useState<'make' | 'convert' | 'send' | null>(null);
   const s = view.sites[site];
   const { kind } = city.sites[site];
@@ -33,29 +33,29 @@ export default function SiteSheet({ view, city, site, step, send, onDepot, onClo
   const route = view.routes.find((r) => r.from === site);
   const inside = view.teams.filter((t) => t.inside === site && t.owner !== view.me);
   const teams = view.teams.filter((t) => t.owner === view.me && t.inside !== site);
-  const target = view.mission.sites.includes(site);
-  const owner = s.owner === NEUTRAL ? 'Neutral' : mine ? 'Yours' : `Held by ${view.players[s.owner].name}`;
+  const contract = view.contracts.find((c) => c.site === site);
+  const owner = isPublic(kind) ? 'Public' : s.owner === NEUTRAL ? 'Neutral' : mine ? 'Yours' : `Held by ${view.players[s.owner].name}`;
   const resource = kind in view.goods && !s.facility;
-  const supply = step.supply && (target || step.supply.from === site) ? step.supply : null;
 
   return (
     <section className="sheet site" aria-label={siteName(city, site)}>
       <Selection owner={s.owner} kind={s.facility ?? (kind === 'station' ? city.words.icon : kind)} title={s.facility ? about.name : siteName(city, site)}
         onClose={onClose} status={<>
-          <b>{owner}{!s.seen && !mine ? ' · Last known' : ''}</b> {say(city.words, about.about)}
+          <b>{owner}{!s.seen && !mine && !isPublic(kind) ? ' · Last known' : ''}</b> {say(city.words, about.about)}
           {resource && s.seen && ` Stock: ${Math.round(s.stock * 100)}%.`}
           {s.taking > 0 && ` Capture: ${Math.round(s.taking * 100)}%.`}
         </>}>
         {mine && s.facility && <Action icon="build" label="Produce" active={detail === 'make'} onClick={() => setDetail(detail === 'make' ? null : 'make')} />}
         {mine && !converting && s.facility !== 'hq' && <Action icon="workshop" label="Convert" active={detail === 'convert'} onClick={() => setDetail(detail === 'convert' ? null : 'convert')} />}
         {mine && resource && <Action icon="route" label="Route" onClick={onDepot} />}
-        {supply && <Action icon="haul" label="Supply" onClick={() => send({ t: 'route', ...supply })} />}
         <Action icon="rifles" label="Send team" disabled={!teams.length} active={detail === 'send'} onClick={() => setDetail(detail === 'send' ? null : 'send')} />
       </Selection>
 
+      {contract && <ContractCard view={view} city={city} contract={contract} send={send} />}
+
       {inside.length > 0 && (
         <p className="notice-line">
-          Inside: {inside.map((t) => `${unitsText(t.kinds)} (${t.owner === NEUTRAL ? 'guards' : view.players[t.owner].name})`).join('; ')}
+          Inside: {inside.map((t) => `${unitsText(t.kinds)} (${view.players[t.owner].name})`).join('; ')}
         </p>
       )}
 

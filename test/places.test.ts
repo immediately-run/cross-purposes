@@ -4,9 +4,9 @@ import { test } from 'node:test';
 import { BALANCE } from '../src/data/balance.ts';
 import { HELP } from '../src/data/help.ts';
 import { PLACES, say } from '../src/data/places.ts';
-import { FOIL, LINK, MISSION, SITE, siteName } from '../src/lib/describe.ts';
+import { LINK, SITE, siteName } from '../src/lib/describe.ts';
 import { Table } from '../src/net/table.ts';
-import { deal, MISSIONS } from '../src/sim/dealer.ts';
+import { deal } from '../src/sim/dealer.ts';
 import { findWay } from '../src/sim/network.ts';
 import { cityOf } from '../tools/balance/play.ts';
 
@@ -30,13 +30,17 @@ for (const { id, name, words } of Object.values(PLACES)) {
     for (const s of city.sites) assert.ok(findWay(sim, city.sites[0].node, s.node, 0, 'wheels', 10), siteName(city, s.id));
   });
 
-  test(`${name}: every mission can be dealt to every number of players`, () => {
-    for (let seed = 1; seed <= 90; seed++) {
-      const players = 2 + (seed % 3);
-      const kinds = Array.from({ length: players }, (_, i) => MISSIONS[(seed + i) % 6]);
-      const { world } = deal(city, BALANCE, seed, kinds, kinds);
-      for (const p of world.players) assert.equal(new Set(p.mission.sites).size, p.mission.sites.length, `match ${seed}`);
+  test(`${name}: no player starts much nearer to the contracts than another`, () => {
+    const gaps: number[] = [];
+    for (let seed = 1; seed <= 30; seed++) {
+      const sim = deal(city, BALANCE, seed, ['a', 'b']);
+      const homes = [0, 1].map((p) => sim.world.sites.findIndex((s) => s.owner === p));
+      assert.equal(sim.world.contracts.length, BALANCE.contracts.rounds.reduce((n, r) => n + r.count, 0));
+      const ways = homes.map((h) => sim.world.contracts.reduce((n, c) => n + c.worth * findWay(sim, city.sites[h].node, city.sites[c.site].node, 0, 'van', BALANCE.units.van.speed)!.seconds, 0));
+      gaps.push(Math.max(...ways) / Math.min(...ways));
     }
+    gaps.sort((a, b) => a - b);
+    assert.ok(gaps[15] < 1.4, `usually ${gaps[15].toFixed(2)} times as far`);
   });
 
   test(`${name}: a match goes on from its copy`, () => {
@@ -48,7 +52,7 @@ for (const { id, name, words } of Object.values(PLACES)) {
   });
 
   test(`${name}: no text is left with a gap`, () => {
-    const texts = [HELP, SITE, LINK, MISSION, FOIL].flatMap((of) => JSON.stringify(of).match(/"[^"]*"/g)!);
+    const texts = [HELP, SITE, LINK].flatMap((of) => JSON.stringify(of).match(/"[^"]*"/g)!);
     for (const text of texts) assert.doesNotMatch(say(words, text), /[{}]/);
   });
 }

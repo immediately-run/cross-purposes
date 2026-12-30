@@ -12,7 +12,7 @@ import Icon from './Icon.tsx';
 
 type Tab = 'units' | 'buildings' | 'roads';
 const TABS: Array<[Tab, string]> = [['units', 'Units'], ['buildings', 'Buildings'], ['roads', 'Roads and bridges']];
-const UNITS: UnitKind[] = ['van', 'crew', 'rifles', 'breachers', 'armour', 'truck', 'agent', 'lieutenant'];
+const UNITS: UnitKind[] = ['van', 'truck', 'rifles', 'breachers', 'armour', 'crew'];
 
 interface Props {
   view: View;

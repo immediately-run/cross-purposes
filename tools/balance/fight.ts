@@ -1,4 +1,4 @@
-// Fights between teams on street corners of the map (gate B-6). Fights hold little luck, so the
+// Fights between teams on street corners of the map (B-6). node tools/balance/fight.ts. Fights hold little luck, so the
 // question is not how often a counter wins at the same price but how much more the other side has
 // to pay to come out even.
 import { BALANCE, TEAM_SIZE } from '../../src/data/balance.ts';
@@ -14,7 +14,7 @@ const worth = (g: Goods): number => g.money + g.food + g.fuel + g.metal;
 /** Whether `na` of `a` beat `nb` of `b`, on average over a few fights. */
 function clash(a: TeamUnit, na: number, b: TeamUnit, nb: number, seed: number): number {
   const city = here();
-  const sim = deal(city, BALANCE, seed, ['a', 'b'], ['haul', 'data']);
+  const sim = deal(city, BALANCE, seed, ['a', 'b']);
   sim.world.teams = [];
   const at = city.edges[(seed * 37) % city.edges.length];
   const make = (owner: number, kind: TeamUnit, count: number) =>
@@ -29,7 +29,7 @@ function clash(a: TeamUnit, na: number, b: TeamUnit, nb: number, seed: number): 
 }
 
 /** How many times the price of `a` the side with `b` has to pay for an even fight. */
-export function evenPrice(a: TeamUnit, b: TeamUnit): [number, number] {
+function evenPrice(a: TeamUnit, b: TeamUnit): [number, number] {
   const [pa, pb] = [worth(BALANCE.units[a].cost), worth(BALANCE.units[b].cost)];
   const fights: Array<{ ratio: number; win: number }> = [];
   for (let i = 1; i <= TEAM_SIZE; i++) {
@@ -47,10 +47,7 @@ export function evenPrice(a: TeamUnit, b: TeamUnit): [number, number] {
   return range;
 }
 
-export function fight(say: (gate: string, ok: boolean, text: string) => void): void {
-  for (const [a, b] of [['rifles', 'breachers'], ['breachers', 'armour'], ['armour', 'rifles']] as Array<[TeamUnit, TeamUnit]>) {
-    const [low, high] = evenPrice(a, b);
-    const r = Math.sqrt(low * high);
-    say('B-6', r >= 1.2 && r <= 2, `${a} against ${b}: even when the ${b} cost ${r.toFixed(2)} times as much (between ${low.toFixed(2)} and ${high.toFixed(2)}), wanted 1.2 to 2`);
-  }
+for (const [a, b] of [['rifles', 'breachers'], ['breachers', 'armour'], ['armour', 'rifles']] as Array<[TeamUnit, TeamUnit]>) {
+  const [low, high] = evenPrice(a, b);
+  console.log(`${a} against ${b}: even when the ${b} cost ${Math.sqrt(low * high).toFixed(2)} times as much (between ${low.toFixed(2)} and ${high.toFixed(2)})`);
 }

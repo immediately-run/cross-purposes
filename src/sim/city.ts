@@ -230,3 +230,6 @@ export function lookout(city: City, x: number, y: number): number {
   });
   return best;
 }
+
+/** Museums and government offices belong to nobody: this is where the contracts are. */
+export const isPublic = (kind: SiteKind): boolean => kind === 'museum' || kind === 'gov';

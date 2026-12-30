@@ -41,8 +41,8 @@ export default function TeamBar({ view, selected, hint, onTeam, onWorker, buildi
               aria-label={`${unitsText(t.kinds)}, health ${health} percent`}
               onClick={() => onTeam(t)}
             >
-              <Icon name={t.cargo ? (t.cargo === 1 ? 'person' : 'object') : face} size={21} />
-              <span>{face === 'armour' ? 'Car' : face === 'lieutenant' ? 'Lt.' : face === 'breachers' ? 'Breach' : UNIT[face].name}</span>
+              <Icon name={face} size={21} />
+              <span>{face === 'armour' ? 'Car' : face === 'breachers' ? 'Breach' : UNIT[face].name}</span>
               {t.kinds.length > 1 && <b>{t.kinds.length}</b>}
               <i style={{ width: `${health}%` }} />
             </button>

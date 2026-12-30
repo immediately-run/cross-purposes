@@ -3,10 +3,10 @@
 import { TEAM_LIMIT } from '../data/balance.ts';
 import { distance } from './city.ts';
 import { findWay } from './network.ts';
-import { haulFor } from './missions.ts';
-import { alive, canPay, commandLimit, commandUsed, edgeOf, onFoot, pay, scaled, teamById, tell, underground, type Sim } from './sim.ts';
-import { canPickUp, fits, isResource, newTeam } from './make.ts';
-import type { Command, Facility, Goods, Job, Link, LinkKind, Order, Refusal, Resource, Team, Worker } from './types.ts';
+import { contractAt, posted } from './contracts.ts';
+import { canPay, commandUsed, edgeOf, onFoot, pay, scaled, teamById, tell, underground, type Sim } from './sim.ts';
+import { fits, isResource, newTeam } from './make.ts';
+import { type Command, type Facility, type Goods, type Job, type Link, type LinkKind, type Order, type Refusal, type Route, type Team, type Worker } from './types.ts';
 
 const ORDER_LIMIT = 4;
 
@@ -19,7 +19,7 @@ export function command(sim: Sim, player: number, c: Command): void {
 
 export function apply(sim: Sim, player: number, c: Command): void {
   const { world, city } = sim;
-  if (world.over || !alive(world, player) || typeof c !== 'object' || c === null) return;
+  if (world.over || !whole(player, world.players.length) || typeof c !== 'object' || c === null) return;
   const refuse = (why: Refusal) => tell(sim, { to: player, t: 'refused', why });
 
   if ('team' in c) {
@@ -42,10 +42,11 @@ export function apply(sim: Sim, player: number, c: Command): void {
       release(sim, w);
       w.path = [];
       const s = site >= 0 ? world.sites[site] : null;
-      if (w.kind === 'van' && s?.owner === player && !s.facility && isResource(city.sites[site].kind)) {
+      if (w.kind !== 'crew' && site >= 0 && supplies(sim, player, site)) w.only = site;
+      else if (w.kind !== 'crew' && s?.owner === player && !s.facility && isResource(city.sites[site].kind)) {
         w.only = site;
         if (!world.routes.some((r) => r.owner === player && r.from === site)) {
-          const depot = nearestDepot(sim, player, site);
+          const depot = nearestDepot(sim, player, city.sites[site].node);
           if (depot >= 0) apply(sim, player, { t: 'route', from: site, to: depot });
         }
       } else w.post = node;
@@ -119,20 +120,27 @@ export function apply(sim: Sim, player: number, c: Command): void {
     case 'route': {
       if (!whole(c.from, city.sites.length) || !whole(c.to, city.sites.length) || c.from === c.to) return;
       const [from, to] = [world.sites[c.from], world.sites[c.to]];
-      const { mission } = world.players[player];
-      if (from.owner !== player || to.owner !== player) return refuse('place');
       const { kind } = city.sites[c.from];
       const depot = to.facility === 'hq' || to.facility === 'depot';
-      const forMission = haulFor({ ...mission, stage: mission.kind === 'lifeline' ? 2 : 1 }, c.from, c.to);
-      const gather = !forMission && depot && isResource(kind) && !from.facility;
-      if (!forMission && !gather) return refuse('place');
-      const same = world.routes.find((r) => r.owner === player && r.from === c.from);
+      if (from.owner !== player || to.owner !== player || !depot || !isResource(kind) || from.facility) return refuse('place');
+      const same = world.routes.find((r) => r.owner === player && r.kind === 'gather' && r.from === c.from);
       if (same && same.to === c.to) return;
       if (same) world.routes = world.routes.filter((r) => r !== same);
-      world.routes.push({
-        id: world.nextId++, owner: player, from: c.from, to: c.to,
-        kind: forMission ? 'haul' : 'gather', res: forMission ? mission.res : (kind as Resource),
-      });
+      world.routes.push({ id: world.nextId++, owner: player, from: c.from, to: c.to, kind: 'gather', res: kind });
+      return;
+    }
+    case 'supply': {
+      if (!whole(c.site, city.sites.length)) return;
+      const contract = contractAt(world, c.site);
+      if (!contract || !posted(sim, contract) || contract.closed >= 0) return;
+      const running = supplies(sim, player, c.site);
+      if (!c.on) {
+        world.routes = world.routes.filter((r) => r !== running);
+        return;
+      }
+      const from = nearestDepot(sim, player, city.sites[c.site].node);
+      if (running || from < 0) return;
+      world.routes.push({ id: world.nextId++, owner: player, from, to: c.site, kind: 'haul', res: contract.res });
       return;
     }
     case 'dropRoute':
@@ -149,13 +157,6 @@ function orderTeam(sim: Sim, team: Team, c: Extract<Command, { team: number }>, 
   const give = (order: Order, queue?: boolean) => {
     if (queue && team.orders.length > 0) {
       if (team.orders.length < ORDER_LIMIT) team.orders.push(order);
-      return;
-    }
-    // The destination can arrive before a guest has seen the pickup acknowledged.
-    // A second tap changes the destination; Stop cancels the pickup itself.
-    const first = team.orders[0];
-    if (first?.t === 'join' && first.pickup && order.t !== 'join') {
-      team.orders = [first, order];
       return;
     }
     team.orders = [order];
@@ -213,16 +214,6 @@ function orderTeam(sim: Sim, team: Team, c: Extract<Command, { team: number }>, 
     case 'stance':
       if (c.stance === 'quiet' || c.stance === 'engage') team.stance = c.stance;
       return;
-    case 'pickup': {
-      const party = teamById(world, c.passenger);
-      if (!party || party.owner !== team.owner) return;
-      if (underground(sim, party) || !canPickUp(team, party)) return refuse('pickup');
-      if (world.teams.some((t) => t.orders.some((o) => o.t === 'join' && o.pickup && o.team === party.id))) return refuse('busy');
-      party.orders = [];
-      party.path = [];
-      give({ t: 'join', team: party.id, pickup: true });
-      return;
-    }
     case 'merge': {
       const into = teamById(world, c.into);
       if (!into || into === team || into.owner !== team.owner) return;
@@ -238,11 +229,6 @@ function orderTeam(sim: Sim, team: Team, c: Extract<Command, { team: number }>, 
       const rest = newTeam(sim, team.owner, team.node, picked);
       Object.assign(rest, { x: team.x, y: team.y, edge: team.edge, along: team.along, inside: team.inside, led: team.led, fought: team.fought });
       team.members = team.members.filter((m) => !picked.includes(m));
-      if ((team.cargo?.kind === 'object' && !team.members.some((m) => m.kind === 'truck')) ||
-          (team.cargo?.kind === 'person' && !team.members.some((m) => onFoot(m.kind)))) {
-        rest.cargo = team.cargo;
-        team.cargo = null;
-      }
     }
   }
 }
@@ -268,13 +254,26 @@ function release(sim: Sim, w: Worker): void {
   Object.assign(w, { lift: -1, post: -1, only: -1, task: -1, state: 'idle', timer: 0 });
 }
 
-export function nearestDepot(sim: Sim, player: number, site: number): number {
+/** The run that brings a player's goods to the contract at a site. */
+export const supplies = (sim: Sim, player: number, site: number): Route | undefined =>
+  sim.world.routes.find((r) => r.owner === player && r.kind === 'haul' && r.to === site);
+
+/** Every run to a contract starts at the headquarters or depot from which it is shortest. */
+export function aimSupplies(sim: Sim, player: number): void {
+  for (const r of sim.world.routes) {
+    if (r.owner !== player || r.kind !== 'haul') continue;
+    const from = nearestDepot(sim, player, sim.city.sites[r.to].node);
+    if (from >= 0) r.from = from;
+  }
+}
+
+export function nearestDepot(sim: Sim, player: number, node: number): number {
   const { world, city } = sim;
   let best = -1;
   let least = Infinity;
   world.sites.forEach((s, i) => {
     if (s.owner !== player || (s.facility !== 'hq' && s.facility !== 'depot')) return;
-    const way = findWay(sim, city.sites[site].node, city.sites[i].node, player, 'van', sim.bal.units.van.speed);
+    const way = findWay(sim, node, city.sites[i].node, player, 'van', sim.bal.units.van.speed);
     if (way && way.seconds < least) {
       least = way.seconds;
       best = i;
@@ -291,10 +290,9 @@ export function whyNotMake(sim: Sim, player: number, unit: keyof Sim['bal']['uni
   if (!canPay(world.players[player].goods, bal.units[unit].cost)) return 'cost';
   const queued = (kind: string) => world.sites.reduce((n, s) => n + (s.owner === player ? s.queue.filter((q) => q.unit === kind).length : 0), 0);
   const have = (kind: string) => world.workers.filter((w) => w.owner === player && w.kind === kind).length + queued(kind);
-  if (unit === 'van') return have('van') >= vanLimit(sim, player) ? 'depots' : null;
+  if (unit === 'van' || unit === 'truck') return have('van') + have('truck') >= vanLimit(sim, player) ? 'depots' : null;
   if (unit === 'crew') return have('crew') >= bal.economy.crews ? 'crew' : null;
-  // Who has lost a lieutenant may be over the limit, and must be able to train the next one.
-  if (bal.units[unit].command > 0 && commandUsed(sim, player) + bal.units[unit].command > commandLimit(sim, player)) return 'command';
+  if (bal.units[unit].command > 0 && commandUsed(sim, player) + bal.units[unit].command > bal.command) return 'command';
   return null;
 }
 

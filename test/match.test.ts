@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { Differ, applyChanges, applyMoves, packMoves } from '../src/net/protocol.ts';
 import { pack, unpackText } from '../src/net/pack.ts';
 import { Table, type Checkpoint } from '../src/net/table.ts';
-import { deal, MISSIONS } from '../src/sim/dealer.ts';
+import { deal } from '../src/sim/dealer.ts';
 import { BALANCE } from '../src/data/balance.ts';
 import { findWay } from '../src/sim/network.ts';
 import type { View } from '../src/sim/view.ts';
@@ -49,8 +49,7 @@ test('nobody is told what they cannot know', () => {
   pass(t, 240);
   const view = t.view(0);
   const { world, sight } = t.sim;
-  assert.equal(view.missions, null);
-  assert.equal(view.mission.secret, -1);
+  assert.ok(view.contracts.length < world.contracts.length, 'later contracts stay a surprise');
   for (const seen of view.teams) assert.ok(seen.owner === 0 || sight[0].teams.has(seen.id));
   assert.ok(view.teams.length < world.teams.length);
   assert.ok(view.own.every((o) => world.teams.find((x) => x.id === o.id)!.owner === 0));
@@ -60,21 +59,22 @@ test('nobody is told what they cannot know', () => {
 
 test('every deal can be played: homes apart, sites distinct and within reach', () => {
   for (let seed = 1; seed <= 60; seed++) {
-    const kinds = [0, 1, 2, 3].map((p) => MISSIONS[(seed + p) % 6]);
-    const sim = deal(city, BALANCE, seed, ['a', 'b', 'c', 'd'], kinds);
+    const sim = deal(city, BALANCE, seed, ['a', 'b', 'c', 'd']);
     const homes = sim.world.players.map((_, p) => city.sites[sim.world.sites.findIndex((s) => s.owner === p)]);
     homes.forEach((h, i) => homes.forEach((g, j) => { if (i < j) assert.ok(Math.hypot(h.x - g.x, h.y - g.y) > 600, `seed ${seed}`); }));
-    sim.world.players.forEach(({ mission }, p) => {
-      assert.equal(new Set(mission.sites).size, mission.sites.length, `seed ${seed} ${mission.kind}`);
-      for (const s of mission.sites) assert.ok(findWay(sim, homes[p].node, city.sites[s].node, p, 'wheels', 10), `seed ${seed} ${mission.kind}`);
-    });
+    const { contracts } = sim.world;
+    assert.equal(new Set(contracts.map((c) => c.site)).size, contracts.length, `seed ${seed}`);
+    for (const c of contracts) {
+      const ways = homes.map((h, p) => findWay(sim, h.node, city.sites[c.site].node, p, 'van', BALANCE.units.van.speed)!.seconds);
+      assert.ok(Math.max(...ways) < 260, `seed ${seed}: a contract too far away`);
+    }
   }
 });
 
 test('an away player with a new page gets the same seat, and only that way', () => {
   const t = table(11);
   pass(t, 30);
-  const mission = JSON.stringify(t.view(1).mission);
+  const { goods } = t.sim.world.players[1];
   assert.equal(t.claim(1, 'new'), null, 'taken while the player is there');
   assert.equal(t.claim(2, 'new'), null, 'a bot seat is not free');
   t.setAway('b', true);
@@ -88,5 +88,5 @@ test('an away player with a new page gets the same seat, and only that way', () 
   assert.equal(t.seatOf('new'), 1);
   assert.equal(t.seatOf('b'), -1);
   assert.deepEqual(t.free(), []);
-  assert.equal(JSON.parse(mission).kind, t.view(1).mission.kind);
+  assert.equal(t.sim.world.players[1].goods, goods);
 });

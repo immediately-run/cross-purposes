@@ -1,14 +1,13 @@
 // One tenth of a second of the match.
 import { TEAM_LIMIT, TEAM_SIZE } from '../data/balance.ts';
-import { distance } from './city.ts';
-import { apply, dismount, nearestDepot } from './commands.ts';
-import { canPickUp, fits, isResource, newTeam, newWorker } from './make.ts';
+import { distance, isPublic } from './city.ts';
+import { aimSupplies, apply, dismount, nearestDepot } from './commands.ts';
+import { capacity, fits, isResource, newTeam, newWorker } from './make.ts';
 import { canHit, soldiers, stepCombat } from './combat.ts';
-import { deliver, haulFor, stepEnd, stepMissions } from './missions.ts';
-import { advance, ahead, headFor, teamSpeed, travelOf } from './network.ts';
-import { stepIntel } from './intel.ts';
+import { deliver, stepContracts, stepEnd, wanted } from './contracts.ts';
+import { advance, ahead, headFor, teamSpeed, travelOf, type Travel } from './network.ts';
 import { stepLead, stepSight } from './sight.ts';
-import { calmFor, onFoot, pay, refreshNetwork, STEP, tell, undercover, type Sim } from './sim.ts';
+import { calmFor, onFoot, pay, refreshNetwork, STEP, tell, type Sim } from './sim.ts';
 import { NEUTRAL, type Job, type Member, type Route, type Site, type Team, type TeamUnit, type UnitKind, type Worker, type World } from './types.ts';
 
 const HALF = 5;
@@ -18,17 +17,17 @@ export function step(sim: Sim): void {
   if (world.over) return;
   world.tick++;
   refreshNetwork(sim);
-  for (const t of world.teams) if (t.owner !== NEUTRAL) stepTeam(sim, t);
+  for (const t of world.teams) stepTeam(sim, t);
   for (const w of world.workers) stepWorker(sim, w);
+  stepContracts(sim);
   if (world.tick % HALF === 0) {
     countLoad(sim);
     stepCombat(sim);
     stepSites(sim);
-    stepMissions(sim);
+    stepHeads(sim);
     heal(sim);
     stepLead(sim);
     stepSight(sim);
-    stepIntel(sim, HALF / 10);
     stepEnd(sim);
   }
 }
@@ -38,7 +37,7 @@ export function countLoad(sim: Sim): void {
   const count = (edge: number, by: number) => {
     if (edge >= 0 && edge < sim.load.length) sim.load[edge] += by;
   };
-  for (const w of sim.world.workers) count(w.edge, 1);
+  for (const w of sim.world.workers) count(w.edge, w.kind === 'truck' ? 2 : 1);
   for (const t of sim.world.teams) if (travelOf(t) === 'wheels') count(t.edge, t.members.filter((m) => !onFoot(m.kind)).length);
 }
 
@@ -64,39 +63,19 @@ function stepTeam(sim: Sim, t: Team): void {
 
   if (order.t === 'join') {
     const into = world.teams.find((o) => o.id === order.team);
-    if (!into || !fits(t, into) || into.van >= 0 || (order.pickup && (!canPickUp(t, into) || into.orders.length > 0))) {
-      if (order.pickup) t.orders = [];
-      else t.orders.shift();
-      t.path = [];
-      if (order.pickup) tell(sim, { to: t.owner, t: 'refused', why: 'pickup' });
-      return;
-    }
-    if (order.pickup && t.edge < 0 && into.edge < 0 && t.node === into.node) {
-      t.members.push(...into.members);
-      t.cargo ??= into.cargo;
-      t.stance = into.stance;
-      t.fought = Math.max(t.fought, into.fought);
+    if (!into || !fits(t, into) || into.van >= 0) {
       t.orders.shift();
       t.path = [];
-      world.teams = world.teams.filter((o) => o !== into);
       return;
     }
-    if (!order.pickup && distance(t.x, t.y, into.x, into.y) < JOIN_WITHIN) {
+    if (distance(t.x, t.y, into.x, into.y) < JOIN_WITHIN) {
       if (t.van >= 0) dismount(sim, t);
       into.members.push(...t.members);
-      into.cargo ??= t.cargo;
       world.teams = world.teams.filter((o) => o !== t);
       return;
     }
     leave(t);
-    if (world.tick % 10 === 0 || (t.path.length === 0 && t.edge < 0)) {
-      if (!headFor(sim, t, ahead(sim, into), travelOf(t), teamSpeed(sim, t)) && order.pickup) {
-        t.orders = [];
-        t.path = [];
-        tell(sim, { to: t.owner, t: 'refused', why: 'path' });
-        return;
-      }
-    }
+    if (world.tick % 10 === 0 || (t.path.length === 0 && t.edge < 0)) headFor(sim, t, ahead(sim, into), travelOf(t), teamSpeed(sim, t));
     advance(sim, t, travelOf(t), teamSpeed(sim, t));
     return;
   }
@@ -173,9 +152,7 @@ const inReach = (sim: Sim, t: Team): boolean => sim.world.teams.some((o) => o.ow
 /** Nothing left to do in this building, so the next order can start. */
 function settled(sim: Sim, t: Team): boolean {
   const s = sim.world.sites[t.inside];
-  const { mission } = sim.world.players[t.owner];
   if (t.work > 0) return false;
-  if (mission.sites.includes(t.inside)) return s.owner === t.owner || mission.done.includes(t.inside) || t.cargo !== null;
   return s.owner === t.owner || !canTake(sim, t, s);
 }
 
@@ -207,7 +184,7 @@ function heal(sim: Sim): void {
   for (const t of world.teams) {
     if (t.inside < 0 || calmFor(world, t) < bal.combat.healAfter) continue;
     const s = world.sites[t.inside];
-    if (t.owner !== NEUTRAL && (s.owner !== t.owner || !s.facility)) continue;
+    if (s.owner !== t.owner || !s.facility) continue;
     for (const m of t.members) m.hp = Math.min(bal.units[m.kind].hp, m.hp + bal.combat.healPerSecond * HALF * STEP);
   }
 }
@@ -216,7 +193,8 @@ function heal(sim: Sim): void {
 
 /** Anybody on foot can take an empty neutral building; taking one from a rival needs soldiers. */
 function canTake(sim: Sim, t: Team, s: Site): boolean {
-  if (s.owner === t.owner) return false;
+  // Public buildings belong to nobody, and nobody loses their headquarters.
+  if (s.owner === t.owner || s.facility === 'hq' || isPublic(sim.city.sites[t.inside].kind)) return false;
   return s.owner === NEUTRAL ? t.members.some((m) => onFoot(m.kind)) : soldiers(sim, t) && t.members.some((m) => onFoot(m.kind));
 }
 
@@ -249,25 +227,10 @@ function stepSites(sim: Sim): void {
       s.taker = NEUTRAL;
       return;
     }
-    // A tap comes off as soon as the owner sends somebody to look.
-    if (s.tap !== NEUTRAL && here.some((t) => t.owner === s.owner)) {
-      tell(sim, { to: s.owner, t: 'tapped', site: i });
-      s.tap = NEUTRAL;
-    }
-    for (const t of here) {
-      if (s.owner === NEUTRAL || t.owner === NEUTRAL || s.owner === t.owner || s.tap === t.owner) continue;
-      if (!undercover(world, t)) continue;
-      t.work += half;
-      if (t.work < bal.take.tap) continue;
-      t.work = 0;
-      s.tap = t.owner;
-      tell(sim, { to: t.owner, t: 'tapped', site: i });
-    }
-    const takers = here.filter((t) => t.owner !== NEUTRAL && canTake(sim, t, s) && !undercover(world, t) || (s.owner === NEUTRAL && t.owner !== NEUTRAL));
-    const owners = new Set(here.filter((t) => !undercover(world, t) || t.owner === s.owner).map((t) => t.owner));
-    const agentsOnly = owners.size === 0;
+    const takers = here.filter((t) => canTake(sim, t, s));
+    const owners = new Set(here.map((t) => t.owner));
     const taker = takers[0]?.owner ?? NEUTRAL;
-    if (taker === NEUTRAL || (!agentsOnly && (owners.size > 1 || !owners.has(taker))) || takers.some((t) => t.owner !== taker)) {
+    if (taker === NEUTRAL || owners.size > 1) {
       s.taking = 0;
       s.taker = NEUTRAL;
       return;
@@ -277,7 +240,7 @@ function stepSites(sim: Sim): void {
       s.taking = 0;
     }
     const breach = s.owner !== NEUTRAL && takers.some((t) => t.members.some((m) => m.kind === 'breachers')) ? bal.take.breach : 1;
-    s.taking += half * breach * Math.max(...takers.map((t) => (t.led === 2 ? bal.lead.head.take : t.led === 1 ? bal.lead.lieutenant.take : 1)));
+    s.taking += half * breach * (takers.some((t) => t.led) ? bal.lead.take : 1);
     if (s.taking >= (s.owner === NEUTRAL ? bal.take.neutral : bal.take.rival)) take(sim, i, taker);
   });
 }
@@ -286,30 +249,43 @@ function take(sim: Sim, i: number, by: number): void {
   const { world, city } = sim;
   const s = world.sites[i];
   const from = s.owner;
-  Object.assign(s, { owner: by, facility: null, queue: [], tap: NEUTRAL, taker: NEUTRAL, taking: 0 });
+  Object.assign(s, { owner: by, facility: null, queue: [], taker: NEUTRAL, taking: 0 });
   tell(sim, { to: by, t: 'taken', site: i, by });
   if (from !== NEUTRAL) {
     tell(sim, { to: from, t: 'lost', site: i, by });
-    world.routes = world.routes.filter((r) => r.owner !== from || (r.from !== i && r.to !== i));
+    world.routes = world.routes.filter((r) => r.owner !== from || r.kind === 'haul' || (r.from !== i && r.to !== i));
+    aimSupplies(sim, from);
     world.jobs = world.jobs.filter((j) => j.owner !== from || j.site !== i);
   }
   world.network++;
   // Goods start flowing to the nearest depot without being asked.
   if (sim.bal.economy.siteStock > 0 && isResource(city.sites[i].kind)) {
-    const depot = nearestDepot(sim, by, i);
+    const depot = nearestDepot(sim, by, city.sites[i].node);
     if (depot >= 0) apply(sim, by, { t: 'route', from: i, to: depot });
   }
 }
 
-/** What goes together without being asked: agents, trucks and the Head keep to themselves. */
-const trade = (kind: UnitKind): string => (kind === 'agent' || kind === 'truck' || kind === 'head' ? kind : 'army');
+/** A lost Head is replaced after a while, at the headquarters. */
+function stepHeads(sim: Sim): void {
+  const { world, bal, city } = sim;
+  world.players.forEach((player, p) => {
+    if (player.back < 0 || world.tick < player.back) return;
+    player.back = -1;
+    const site = world.sites.findIndex((s) => s.owner === p && s.facility === 'hq');
+    newTeam(sim, p, city.sites[site].node, [{ kind: 'head', hp: bal.units.head.hp }]).inside = site;
+    tell(sim, { to: p, t: 'back', site });
+  });
+}
+
+/** What goes together without being asked: the Head keeps to itself. */
+const trade = (kind: UnitKind): string => (kind === 'head' ? kind : 'army');
 
 /** False if there is no team for it to be in. */
 function spawn(sim: Sim, site: number, unit: UnitKind): boolean {
   const { world, city, bal } = sim;
   const { owner } = world.sites[site];
   const { node } = city.sites[site];
-  if (unit === 'crew' || unit === 'van') {
+  if (unit === 'crew' || unit === 'van' || unit === 'truck') {
     newWorker(sim, owner, node, unit);
     tell(sim, { to: owner, t: 'made', unit, site });
     return true;
@@ -317,7 +293,7 @@ function spawn(sim: Sim, site: number, unit: UnitKind): boolean {
   const member: Member = { kind: unit as TeamUnit, hp: bal.units[unit].hp };
   const mine = world.teams.filter((t) => t.owner === owner);
   const waiting = mine.find((t) => t.inside === site && t.van < 0 && t.members.length < TEAM_SIZE &&
-    (unit !== 'truck' || mine.length >= TEAM_LIMIT) && t.members.every((m) => trade(m.kind) === trade(unit)));
+    t.members.every((m) => trade(m.kind) === trade(unit)));
   if (waiting) waiting.members.push(member);
   else if (mine.length < TEAM_LIMIT) newTeam(sim, owner, node, [member]).inside = site;
   else return false;
@@ -328,29 +304,40 @@ function spawn(sim: Sim, site: number, unit: UnitKind): boolean {
 // ---- vans and crews
 
 function stepWorker(sim: Sim, w: Worker): void {
-  if (w.kind === 'van') stepVan(sim, w);
-  else stepCrew(sim, w);
+  if (w.kind === 'crew') stepCrew(sim, w);
+  else stepVan(sim, w);
 }
 
-const drive = (sim: Sim, w: Worker): boolean => advance(sim, w, 'van', sim.bal.units[w.kind].speed);
-const send = (sim: Sim, w: Worker, node: number): boolean => headFor(sim, w, node, 'van', sim.bal.units[w.kind].speed);
+/** Trucks are too heavy for tracks and tunnels. */
+const rides = (w: Worker): Travel => (w.kind === 'truck' ? 'wheels' : 'van');
+const drive = (sim: Sim, w: Worker): boolean => advance(sim, w, rides(w), sim.bal.units[w.kind].speed);
+const send = (sim: Sim, w: Worker, node: number): boolean => headFor(sim, w, node, rides(w), sim.bal.units[w.kind].speed);
 
-/** The route that needs a van most: few vans on it, and goods we are short of. */
+/** The route that needs a van or truck most: few on it, and goods we are short of. */
 function chooseRoute(sim: Sim, w: Worker): Route | null {
   const { world, bal, city } = sim;
-  const { goods, mission } = world.players[w.owner];
+  const { goods } = world.players[w.owner];
+  // Some always keep the stores filled; whoever was sent to a contract in person goes all the same.
+  let [fleet, hauling] = [0, 0];
+  for (const o of world.workers) {
+    if (o.owner !== w.owner || o.kind === 'crew') continue;
+    fleet++;
+    if (o !== w && o.task >= 0 && world.routes.some((r) => r.id === o.task && r.kind === 'haul')) hauling++;
+  }
+  const full = w.only < 0 && hauling >= Math.ceil(fleet * bal.economy.haulers);
   let best: Route | null = null;
   let least = Infinity;
   for (const r of world.routes) {
-    if (r.owner !== w.owner || (w.only >= 0 && r.from !== w.only)) continue;
+    if (r.owner !== w.owner || (w.only >= 0 && (r.kind === 'haul' ? r.to : r.from) !== w.only)) continue;
     let busy = 0;
-    for (const o of world.workers) if (o.kind === 'van' && o.task === r.id && o.id !== w.id) busy++;
+    for (const o of world.workers) if (o.kind !== 'crew' && o.task === r.id && o.id !== w.id) busy++;
     let need: number;
     if (r.kind === 'haul') {
-      if (!haulFor(mission, r.from, r.to) || goods[r.res] < bal.economy.vanLoad || busy >= bal.economy.haulVans) continue;
-      need = busy * 0.6 - 1;
+      if (!wanted(world, r.to) || goods[r.res] < capacity(bal, w.kind, r.res) || full) continue;
+      // Trucks were made for this.
+      need = busy * 0.6 - (w.kind === 'truck' ? 2 : 1);
     } else {
-      if (world.sites[r.from].stock < bal.economy.vanLoad * (busy + 1) * 0.6) continue;
+      if (world.sites[r.from].stock < capacity(bal, w.kind, r.res) * (busy + 1) * 0.6) continue;
       need = busy + goods[r.res] / 220;
     }
     const at = city.nodes[city.sites[r.from].node];
@@ -406,12 +393,12 @@ function stepVan(sim: Sim, w: Worker): void {
       if ((world.tick + w.id) % 10 !== 0) return;
       if (w.load > 0) {
         // Still carrying something from a route that is gone: bring it home.
-        const home = nearestDepot(sim, w.owner, city.siteAt[w.node] >= 0 ? city.siteAt[w.node] : 0);
-        if (home < 0) return;
-        if (w.edge < 0 && w.node === city.sites[home].node) {
+        if (w.path.length > 0 || w.edge >= 0) return;
+        const home = nearestDepot(sim, w.owner, w.node);
+        if (home >= 0 && w.node === city.sites[home].node) {
           world.players[w.owner].goods[w.res] += w.load;
           w.load = 0;
-        } else if (w.path.length === 0) send(sim, w, city.sites[home].node);
+        } else if (home >= 0) send(sim, w, city.sites[home].node);
         return;
       }
       const next = chooseRoute(sim, w);
@@ -435,15 +422,16 @@ function stepVan(sim: Sim, w: Worker): void {
       const { goods } = world.players[w.owner];
       w.res = route!.res;
       if (route!.kind === 'haul') {
-        if (goods[w.res] < bal.economy.vanLoad) {
+        const full = capacity(bal, w.kind, w.res);
+        if (goods[w.res] < full) {
           w.state = 'idle';
           w.task = -1;
           return;
         }
-        w.load = bal.economy.vanLoad;
-        goods[w.res] -= w.load;
+        w.load = full;
+        goods[w.res] -= full;
       } else {
-        w.load = Math.floor(Math.min(w.res === 'money' ? bal.economy.vanMoney : bal.economy.vanLoad, site.stock));
+        w.load = Math.floor(Math.min(capacity(bal, w.kind, w.res), site.stock));
         site.stock -= w.load;
       }
       w.state = send(sim, w, city.sites[route!.to].node) ? 'back' : 'idle';
@@ -465,23 +453,14 @@ function stepVan(sim: Sim, w: Worker): void {
 }
 
 function unload(sim: Sim, w: Worker, route: Route): void {
-  const { world, bal } = sim;
+  const { world } = sim;
   if (route.kind === 'haul') {
-    deliver(sim, w, route);
-    w.load = 0;
+    // Whoever comes too late takes the load home again.
+    if (deliver(sim, w, route.to)) w.load = 0;
     return;
   }
-  let { load } = w;
-  for (const at of [route.from, route.to]) {
-    const { tap } = world.sites[at];
-    if (tap === NEUTRAL || tap === w.owner) continue;
-    const share = Math.floor(w.load * bal.economy.tapShare);
-    world.players[tap].goods[w.res] += share;
-    load -= share;
-    if (world.tick % 7 === 0) tell(sim, { to: w.owner, t: 'short', site: at });
-  }
-  world.players[w.owner].goods[w.res] += load;
-  world.players[w.owner].delivered += load;
+  world.players[w.owner].goods[w.res] += w.load;
+  world.players[w.owner].delivered += w.load;
   w.load = 0;
 }
 
@@ -535,6 +514,7 @@ function complete(sim: Sim, job: Job): void {
     s.facility = job.facility;
     // It works for the network now and no longer gives goods of its own.
     world.routes = world.routes.filter((r) => r.from !== job.site || r.owner !== job.owner || r.kind === 'haul');
+    aimSupplies(sim, job.owner);
     tell(sim, { to: job.owner, t: 'converted', site: job.site });
     return;
   }
@@ -545,5 +525,7 @@ function complete(sim: Sim, job: Job): void {
   }
   world.links.push(job.link!);
   world.network++;
+  refreshNetwork(sim);
+  aimSupplies(sim, job.owner);
   tell(sim, { to: job.owner, t: 'built', kind: job.link!.kind, node: job.node });
 }

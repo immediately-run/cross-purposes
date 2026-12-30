@@ -1,6 +1,5 @@
 // A unit on foot is a band of people. The rules know only where the team is; here each of them finds a
 // place around it, walks there on their own feet, and thins out as the unit is hurt. Only for looks.
-import { truckSpace } from '../lib/teams.ts';
 import type { UnitKind } from '../sim/types.ts';
 import type { TeamView } from '../sim/view.ts';
 import type { Motion } from './motion.ts';
@@ -39,12 +38,10 @@ interface Band {
 const WHO: Partial<Record<UnitKind, PersonModel[]>> = {
   rifles: ['rifleman', 'scout', 'rifleman'],
   breachers: ['shield', 'breacher', 'breacher'],
-  agent: ['agent'],
-  lieutenant: ['officer', 'bearer', 'rifleman'],
   head: ['head', 'guard'],
 };
 /** People in one unit when it is alone; those of small bands do not get fewer in a crowd. */
-const MANY: Partial<Record<UnitKind, number>> = { rifles: 12, breachers: 9, agent: 2, lieutenant: 3, head: 5 };
+const MANY: Partial<Record<UnitKind, number>> = { rifles: 12, breachers: 9, head: 5 };
 /** With more units in a team each shows fewer people, or a team would fill a whole street. */
 const SHARE = [1, 1, 0.8, 0.62, 0.5, 0.44, 0.4];
 
@@ -55,9 +52,8 @@ const ROW = 0.62;
 const ABREAST = 0.36;
 
 /** Everybody who should be there now. */
-export function roster(t: Pick<TeamView, 'kinds' | 'health' | 'cargo'> & Partial<Pick<TeamView, 'inside' | 'fighting'>>): PersonModel[] {
+export function roster(t: Pick<TeamView, 'kinds' | 'health'>): PersonModel[] {
   const units = t.kinds.filter((k) => MANY[k]).length;
-  if (t.inside === -1 && !t.fighting && t.kinds.includes('truck') && truckSpace(t).seats >= units) return [];
   const out: PersonModel[] = [];
   t.kinds.forEach((kind, i) => {
     const full = MANY[kind];
@@ -66,9 +62,8 @@ export function roster(t: Pick<TeamView, 'kinds' | 'health' | 'cargo'> & Partial
     const who = WHO[kind]!;
     for (let n = 0; n < many; n++) out.push(kind === 'head' ? who[Math.min(n, 1)] : who[n % who.length]);
   });
-  if (t.cargo === 1) out.push('person');
   // Shields go first, and whoever must not be hit in the middle.
-  const rank = (m: PersonModel) => (m === 'shield' ? 0 : m === 'head' || m === 'person' || m === 'officer' || m === 'bearer' ? 2 : 1);
+  const rank = (m: PersonModel) => (m === 'shield' ? 0 : m === 'head' ? 2 : 1);
   const [front, rest, kept] = [0, 1, 2].map((r) => out.filter((m) => rank(m) === r));
   const half = Math.floor(rest.length / 2);
   return [...front, ...rest.slice(0, half), ...kept, ...rest.slice(half)];
@@ -204,8 +199,8 @@ export class Bands {
       const ease = 1 - Math.exp(-dt * 9);
       w.gait += (Number(walks) - w.gait) * ease;
       const fights = foe !== null && !walks;
-      w.aim += (Number(fights && model !== 'agent' && model !== 'head') - w.aim) * ease;
-      w.kneel += (Number(fights && (own * 5) % 1 < 0.45 && model !== 'shield' && model !== 'bearer') - w.kneel) * ease;
+      w.aim += (Number(fights && model !== 'head') - w.aim) * ease;
+      w.kneel += (Number(fights && (own * 5) % 1 < 0.45 && model !== 'shield') - w.kneel) * ease;
       // Whoever waits looks around, everybody their own way.
       const turn = (own - 0.5) * (outside ? 1.8 : 4.4);
       const [c, s] = [Math.cos(turn), Math.sin(turn)];

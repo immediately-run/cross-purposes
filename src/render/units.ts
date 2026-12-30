@@ -57,7 +57,7 @@ export interface Placed {
 
 /** Length of a column in metres: its vehicles first, then its people. */
 const lengthOf = (t: TeamView, size: number): number =>
-  t.kinds.reduce((sum, k) => sum + (k === 'truck' || k === 'armour' ? (LONG[k][0] * 2 + 0.3) * size : 0), 0) + columnOf(roster(t).length) * size;
+  t.kinds.reduce((sum, k) => sum + (k === 'armour' ? (LONG[k][0] * 2 + 0.3) * size : 0), 0) + columnOf(roster(t).length) * size;
 
 /** Where each team stands. One team fits on a roof; the others wait in the street, one behind the other. */
 export function placeTeams(cam: Camera, hills: Hills, view: View, motion: Motion, bands: Bands, now: number): Placed[] {
@@ -121,7 +121,6 @@ export function placeTeams(cam: Camera, hills: Hills, view: View, motion: Motion
   return out;
 }
 
-const NEAR_WHITE: [number, number, number] = [235, 232, 245];
 const HEADLIGHT = [0.5, 0.44, 0.3];
 const BRAKES = [0.3, 0.03, 0.03];
 
@@ -174,7 +173,7 @@ export function crowdOf(cam: Camera, hills: Hills, view: View, motion: Motion, b
   bands.drawn.clear();
   // Vans park nearest to the crossing, because they leave more often than crews.
   for (const w of [...view.workers].sort((a, b) => Number(a.kind === 'crew') - Number(b.kind === 'crew') || a.id - b.id)) {
-    const c = traffic.drive(`${w.id}`, w.id, w.kind === 'crew' ? 'crew' : w.load > 0 ? 'loaded' : 'van', null, size, motion, dt, bands.columns);
+    const c = traffic.drive(`${w.id}`, w.id, w.kind === 'van' && w.load > 0 ? 'loaded' : w.kind, null, size, motion, dt, bands.columns);
     show(c, rgb(colorOf(w.owner)));
     bands.drawn.set(w.id, onScreen(c.x, c.y, hills.at(c.x, c.y)));
     here.add(w.id);
@@ -197,7 +196,7 @@ export function crowdOf(cam: Camera, hills: Hills, view: View, motion: Motion, b
     const at = motion.at(t.id, now)!;
     const shown = bands.shown(t.id, p.roof);
     for (const [n, kind] of t.kinds.entries()) {
-      if (kind !== 'truck' && kind !== 'armour') continue;
+      if (kind !== 'armour') continue;
       if (p.roof >= 0) {
         const x = p.x - p.fx * back;
         const y = p.y - p.fy * back;
@@ -212,20 +211,16 @@ export function crowdOf(cam: Camera, hills: Hills, view: View, motion: Motion, b
     }
     for (const w of bands.step(t, p.roof, p.x, p.y, [p.fx, p.fy], at.sure, foe, size, p.queued, back, motion, now, dt)) {
       const z = p.roof >= 0 ? p.z : hills.at(w.x, w.y);
-      const big = (w.model === 'head' ? 1.2 : w.model === 'officer' ? 1.1 : 0.96 + w.own * 0.09) * size;
+      const big = (w.model === 'head' ? 1.2 : 0.96 + w.own * 0.09) * size;
       feet.push(...onScreen(w.x, w.y, z));
       patch(w.x, w.y, z, w.fx, w.fy, 0.2 * size, 0.22 * size, [0, 0, 0], 0.5);
-      add(w.model, w.x, w.y, z, w.fx, w.fy, big, w.model === 'person' ? NEAR_WHITE : color, 0.86 + ((w.own * 3) % 1) * 0.2, [w.step, w.gait, w.aim, w.kneel]);
+      add(w.model, w.x, w.y, z, w.fx, w.fy, big, color, 0.86 + ((w.own * 3) % 1) * 0.2, [w.step, w.gait, w.aim, w.kneel]);
       // Now and then a shot lights up the street.
       if (w.aim > 0.8 && w.model !== 'shield' && Math.sin(now / 47 + w.own * 400) > 0.93) {
         patch(w.x + w.fx * 0.5 * size, w.y + w.fy * 0.5 * size, z + 0.6 * size, w.fx, w.fy, 0.3 * size, 0.2 * size, [1, 0.8, 0.4], 0);
       }
     }
     if (feet.length > 0) p.feet = feet;
-    if (t.cargo === 2) {
-      const [x, y] = p.roof >= 0 ? [p.x, p.y] : motion.behind(t.id, now, p.queued + LONG.truck[0] * 1.3 * size);
-      add('object', x, y, (p.roof >= 0 ? p.z : hills.at(x, y)) + size * 1.03 * STRETCH, p.fx, p.fy, size, color);
-    }
   }
   // Tags go below everybody, and not on top of each other.
   const tags: Array<[number, number]> = [];

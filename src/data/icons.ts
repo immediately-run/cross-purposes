@@ -1,9 +1,9 @@
 // Line icons on a 24 by 24 grid, drawn both on the map and in the panels.
-import type { Facility, LinkKind, MissionKind, SiteKind, UnitKind } from '../sim/types.ts';
+import type { Facility, LinkKind, SiteKind, UnitKind } from '../sim/types.ts';
 
-export type IconName = SiteKind | Facility | UnitKind | LinkKind | MissionKind
+export type IconName = SiteKind | Facility | UnitKind | LinkKind
   | 'stop' | 'quiet' | 'engage' | 'split' | 'merge' | 'build' | 'close' | 'undo' | 'more' | 'cut' | 'repair' | 'route'
-  | 'target' | 'sound' | 'mute' | 'help' | 'person' | 'object' | 'check' | 'layers' | 'command' | 'eye' | 'bus';
+  | 'target' | 'haul' | 'sound' | 'mute' | 'help' | 'check' | 'layers' | 'command' | 'eye' | 'bus';
 
 export const ICONS: Record<IconName, string> = {
   money: 'M3 9l9-6 9 6M4 9h16M6 10v8M10 10v8M14 10v8M18 10v8M3 20h18',
@@ -21,13 +21,10 @@ export const ICONS: Record<IconName, string> = {
   depot: 'M3 8l9-5 9 5v8l-9 5-9-5zM3 8l9 5 9-5M12 13v8',
   barracks: 'M5 10l7-5 7 5M5 15l7-5 7 5M5 20l7-5 7 5',
   garage: 'M3 21V9l9-5 9 5v12M7 21v-8h10v8M7 17h10',
-  safehouse: 'M3 12l9-8 9 8M5 10v11h14V10M12 14a1.500 1.500 0 1 0 0-.100M12 15v3',
   workshop: 'M14.500 6a4 4 0 0 0-5 5L3 17.500 6.500 21 13 14.500a4 4 0 0 0 5-5L15.500 12 12 8.500z',
   rifles: 'M12 3a3 3 0 1 0 0 6 3 3 0 0 0 0-6M5 21v-3a7 7 0 0 1 14 0v3M9 21v-4M15 21v-4',
   breachers: 'M12 9a6 6 0 1 0 0 12 6 6 0 0 0 0-12M14 9l2-3h2M20 3l1-1M20 6h2M17 3V1',
   armour: 'M3 15l2-6h10l5 4v3H3zM7 9V6h6v3M13 7h7M7 18a1.500 1.500 0 1 0 0 .100M17 18a1.500 1.500 0 1 0 0 .100',
-  agent: 'M2 11h20M6 11l2-7h8l2 7M7 14a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5M17 14a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5M9.500 16.500h5',
-  lieutenant: 'M12 3l2.700 5.700 6.300.800-4.600 4.300 1.200 6.200L12 17l-5.600 3 1.200-6.200L3 9.500l6.300-.800z',
   head: 'M3 18L2 7l6 4 4-7 4 7 6-4-1 11zM4 21h16',
   truck: 'M2 6h12v11H2zM14 10h4l4 4v3h-8M7 17a2 2 0 1 0 0 .100M18 17a2 2 0 1 0 0 .100',
   crew: 'M4 16a8 8 0 0 1 16 0M2 16h20v3H2zM10 8V5h4v3',
@@ -37,12 +34,7 @@ export const ICONS: Record<IconName, string> = {
   track: 'M8 3L5 21M16 3l3 18M7.500 7h9M6.800 12h10.400M6 17h12',
   pontoon: 'M2 12h20M4 12v4h5v-4M15 12v4h5v-4M2 20c2-1.500 4-1.500 6 0s4 1.500 6 0 4-1.500 6 0',
   block: 'M3 8h18v7H3zM7 8l-4 7M13 8l-4 7M19 8l-4 7M6 15v5M18 15v5',
-  extraction: 'M9 4a3 3 0 1 0 0 6 3 3 0 0 0 0-6M3 21v-3a6 6 0 0 1 10-4.500M14 18h7M18 15l3 3-3 3',
-  heist: 'M5 9h14l-7 12zM5 9l3-5h8l3 5M9 9l3 12 3-12',
-  data: 'M4 6c0-4 16-4 16 0v12c0 4-16 4-16 0zM4 6c0 4 16 4 16 0M4 12c0 4 16 4 16 0',
   haul: 'M4 13h7v7H4zM13 13h7v7h-7zM8.500 4h7v7h-7z',
-  relocation: 'M3 12l8-7 8 7M5 11v9h6M14 17h8M19 14l3 3-3 3',
-  lifeline: 'M5 8a3 3 0 1 0 0-6 3 3 0 0 0 0 6M19 22a3 3 0 1 0 0-6 3 3 0 0 0 0 6M5 8v5c0 6 14 0 14 3',
   stop: 'M6 6h12v12H6z',
   quiet: 'M3 12s3.500-6 9-6 9 6 9 6-3.500 6-9 6-9-6-9-6M4 20L20 4',
   engage: 'M12 5a7 7 0 1 0 0 14 7 7 0 0 0 0-14M12 2v6M12 16v6M2 12h6M16 12h6',
@@ -59,8 +51,6 @@ export const ICONS: Record<IconName, string> = {
   sound: 'M4 9v6h4l5 4V5L8 9zM16 9a4 4 0 0 1 0 6M19 6a8 8 0 0 1 0 12',
   mute: 'M4 9v6h4l5 4V5L8 9zM17 9l5 6M22 9l-5 6',
   help: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M9.500 9.500a2.500 2.500 0 1 1 3.500 2.300c-.700.400-1 .900-1 1.700M12 17h.100',
-  person: 'M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8M4 21a8 8 0 0 1 16 0',
-  object: 'M12 3l8 6-8 12L4 9zM4 9h16',
   check: 'M4 12l6 6L20 6',
   eye: 'M2 12c3-5 6.500-7 10-7s7 2 10 7c-3 5-6.500 7-10 7s-7-2-10-7zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6',
   layers: 'M12 3l9 5-9 5-9-5zM3 13l9 5 9-5',

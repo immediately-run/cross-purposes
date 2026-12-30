@@ -12,7 +12,7 @@
     "lint": "eslint . --max-warnings 0",
     "preview": "vite preview",
     "test": "node --test 'test/*.test.ts'",
-    "balance": "node tools/balance/stages.ts 180"
+    "balance": "node tools/balance/report.ts 96"
   },
   "dependencies": {
     "@immediately-run/sdk": "0.99.1",
@@ -37,7 +37,7 @@
     "vite": "^8.0.9",
     "@types/earcut": "^3.0.0"
   },
-  "description": "Real-time strategy on the real streets of Budapest: everybody has a different job to do in the same city",
+  "description": "Real-time strategy on the real streets of Budapest: a delivery race for the contracts of the city",
   "license": "MIT",
   "main": "src/platform.tsx"
 }

@@ -1,7 +1,7 @@
 // The table everybody sits at: the match itself, the bots in the empty seats, and the caretakers
 // that play on for people who are away. Whoever hosts owns it; a copy of it can move to another phone.
 import type { FreeSeat } from './protocol.ts';
-import { createBot, decide, STYLES, type Bot, type Style } from '../bots/bot.ts';
+import { createBot, decide, STYLES, type Ban, type Bot, type Style, type Taste } from '../bots/bot.ts';
 import { BALANCE } from '../data/balance.ts';
 import type { City } from '../sim/city.ts';
 import { command } from '../sim/commands.ts';
@@ -9,11 +9,16 @@ import { deal } from '../sim/dealer.ts';
 import { createSim, RATE, STEP, type Sim } from '../sim/sim.ts';
 import { stepLead, stepSight } from '../sim/sight.ts';
 import { countLoad, step } from '../sim/step.ts';
-import type { Command, GameEvent, MissionKind, World } from '../sim/types.ts';
+import type { Command, GameEvent, World } from '../sim/types.ts';
 import { viewFor, type View } from '../sim/view.ts';
 
 export type Level = 'easy' | 'normal' | 'hard';
-const PACES: Record<Level, number> = { easy: 5, normal: 13, hard: 30 };
+/** Orders a minute, and what a bot of this level does not think of. */
+const LEVELS: Record<Level, { pace: number; ban: Ban; own: Partial<Taste> }> = {
+  easy: { pace: 3, ban: { blind: true, links: true, forward: true }, own: { fleet: 6 } },
+  normal: { pace: 13, ban: {}, own: {} },
+  hard: { pace: 30, ban: {}, own: {} },
+};
 
 export interface Chair {
   /** The person sitting there, or null for a bot. */
@@ -50,19 +55,16 @@ export class Table {
     const roll = roller(seed);
     const names = [...BOT_NAMES];
     const styles: Style[] = [...STYLES];
+    const { pace, ban, own } = LEVELS[level];
     const chairs: Chair[] = people.map(({ id, name }) => ({ person: id, name, bot: null, away: -1 }));
     while (chairs.length < Math.max(2, seats)) {
       const [name] = names.splice(Math.floor(roll() * names.length), 1);
       const [style] = styles.splice(Math.floor(roll() * styles.length), 1);
-      chairs.push({ person: null, name, away: -1, bot: createBot(guided ? 'turtle' : style, guided ? 1.5 : PACES[level]) });
+      chairs.push({ person: null, name, away: -1, bot: createBot(guided ? 'turtle' : style, guided ? 1.5 : pace, ban, false, own) });
     }
-    const fixed: MissionKind[] = guided ? ['haul', 'relocation'] : [];
-    const sim = deal(city, BALANCE, seed, chairs.map((c) => c.name), fixed);
-    // The first match is for learning, so there is less to deliver and no hurry.
-    if (guided) {
-      sim.world.players[0].mission.need = 400;
-      sim.world.players[1].mission.need *= 3;
-    }
+    const sim = deal(city, BALANCE, seed, chairs.map((c) => c.name));
+    // The first match is for learning, so there is less to deliver.
+    if (guided) for (const c of sim.world.contracts) c.need = Math.round(c.need / 80) * 40;
     return new Table(sim, chairs, Math.floor(roll() * 2 ** 31));
   }
 
@@ -96,7 +98,7 @@ export class Table {
         chair.bot = createBot('turtle', 10, {}, true);
         chair.bot.next = sim.world.tick;
       }
-      if (!chair.bot || sim.world.tick < chair.bot.next || sim.world.players[seat].out >= 0) return;
+      if (!chair.bot || sim.world.tick < chair.bot.next) return;
       const c = decide(chair.bot, viewFor(sim, seat), sim.city, this.roll);
       if (c) command(sim, seat, c);
     });

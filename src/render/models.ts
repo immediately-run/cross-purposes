@@ -2,12 +2,12 @@
 // vehicles are seen mostly from above, so that is where their detail is. The team's colour is on
 // whatever is seen best.
 import {
-  ARM_L, ARM_R, BLACK, CANVAS, CLOTH, DARK, GLASS, GOLD, GUN, LAMP, LEATHER, LIGHT, NAVY, SAFETY, SAND, Shape, SHIN_L, SHIN_R, SKIN, STEEL, STILL, TAIL, TEAM, THIGH_L, THIGH_R,
+  ARM_L, ARM_R, BLACK, CANVAS, CLOTH, DARK, GLASS, GOLD, GUN, LAMP, LEATHER, LIGHT, NAVY, SAFETY, Shape, SHIN_L, SHIN_R, SKIN, STEEL, STILL, TAIL, TEAM, THIGH_L, THIGH_R,
 } from './shape.ts';
 
-export type PersonModel = 'rifleman' | 'scout' | 'shield' | 'breacher' | 'agent' | 'officer' | 'bearer' | 'head' | 'guard' | 'person';
+export type PersonModel = 'rifleman' | 'scout' | 'shield' | 'breacher' | 'head' | 'guard';
 export type CarModel = 'van' | 'loaded' | 'crew' | 'truck' | 'armour';
-export type ModelName = PersonModel | CarModel | 'object';
+export type ModelName = PersonModel | CarModel;
 
 /** Everybody walks on the same legs: the shader bends them at hip (0.5) and knee (0.27). */
 const legs = (cloth: number, boots: number, wide = 1): Shape => {
@@ -87,13 +87,8 @@ export const MODELS: Record<ModelName, Shape> = {
     .limb([-0.175, 0, 0.765], [-0.14, 0.17, 0.6], 0.056, 0.045, BLACK, GUN).limb([0.175, 0, 0.765], [0.14, 0.17, 0.6], 0.056, 0.045, BLACK, GUN)
     .hull([[0.2, 0.16], [0.2, 0.86], [0.24, 0.86], [0.24, 0.16]], 0.21, 0.02, TEAM).face([[0.13, 0.246, 0.68], [-0.13, 0.246, 0.68], [-0.13, 0.246, 0.79], [0.13, 0.246, 0.79]], GLASS),
   breacher: pack(armed(vest(helmet(face(trunk(legs(BLACK, BLACK, 1.12), BLACK, 1.12)), SAFETY), TEAM, 1.12), BLACK, 0.38, 1.12), SAFETY, 0.3).limb([0.15, -0.2, 0.42], [0.15, -0.2, 0.92], 0.018, 0.018, STEEL),
-  agent: hat(swinging(coat(face(legs(NAVY, BLACK)), SAND), SAND), SAND, TEAM).loft([[0.76, 0.1, 0.09], [0.83, 0.075, 0.075]], TEAM),
-  officer: swinging(vest(face(trunk(legs(CLOTH, BLACK, 1.05), TEAM, 1.05)), DARK, 1.02), TEAM, 1.05).loft([[0.94, 0.1, 0.108, 0.012], [0.985, 0.112, 0.112, 0.03], [1.01, 0.07, 0.07, 0.04]], GOLD),
-  bearer: pack(swinging(helmet(face(trunk(legs(CLOTH, BLACK), CLOTH)), TEAM), CLOTH), DARK, 0.3).limb([0.07, -0.2, 0.6], [0.07, -0.2, 1.75], 0.014, 0.01, STEEL)
-    .face([[0.08, -0.2, 1.42], [0.5, -0.24, 1.38], [0.5, -0.24, 1.66], [0.08, -0.2, 1.7]], TEAM).face([[0.08, -0.202, 1.7], [0.5, -0.242, 1.66], [0.5, -0.242, 1.38], [0.08, -0.202, 1.42]], TEAM),
   head: hat(swinging(coat(face(legs(NAVY, BLACK, 1.1)), NAVY, 1.15), NAVY, 1.15), NAVY, GOLD).loft([[0.72, 0.185, 0.12], [0.8, 0.15, 0.1], [0.84, 0.08, 0.08]], TEAM).box(0, 0.108, 0.5, 0.06, 0.03, 0.25, LIGHT).box(0.215, 0.06, 0.28, 0.055, 0.2, 0.15, LEATHER, ARM_R),
   guard: armed(vest(face(trunk(legs(NAVY, BLACK, 1.05), NAVY, 1.08)), TEAM, 1.05), NAVY, 0.3, 1.08).loft([[0.93, 0.086, 0.094], [0.985, 0.075, 0.08], [1, 0.04, 0.04]], BLACK),
-  person: swinging(face(trunk(legs(STEEL, LEATHER), LIGHT)), LIGHT).loft([[0.925, 0.088, 0.095, 0, -0.008], [0.985, 0.075, 0.08, 0, -0.01], [1.005, 0.04, 0.04]], LEATHER),
   van: delivery(),
   loaded: crate(crate(crate(delivery(), -0.09, -0.12, 0.806, 0.22, 0.24, 0.16), 0.1, -0.42, 0.806, 0.2, 0.26, 0.13), -0.11, -0.46, 0.806, 0.18, 0.2, 0.19),
   crew: lights(car().wheels(0.315, 0.43, 0.12, 0.1).wheels(0.315, -0.46, 0.12, 0.1)
@@ -128,5 +123,4 @@ export const MODELS: Record<ModelName, Shape> = {
     .box(0, 0.27, 0.69, 0.13, 0.12, 0.1, CLOTH).limb([0, 0.3, 0.74], [0, 0.98, 0.76], 0.032, 0.026, BLACK, STILL, 7).limb([0, 0.96, 0.76], [0, 1.06, 0.763], 0.042, 0.042, BLACK, STILL, 7)
     .loft([[0.85, 0.075, 0.075, -0.06, -0.04], [0.89, 0.065, 0.065, -0.06, -0.04]], DARK).box(0.13, 0.02, 0.84, 0.05, 0.09, 0.08, GLASS).limb([0.2, -0.75, 0.6], [0.22, -0.82, 1.3], 0.01, 0.006, BLACK, STILL, 4)
     .box(-0.24, -0.72, 0.6, 0.14, 0.2, 0.12, CANVAS), 0.27, 0.88, -0.862, 0.34),
-  object: crate(new Shape(), 0, 0, 0, 0.42, 0.42, 0.36),
 };

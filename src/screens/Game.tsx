@@ -19,7 +19,7 @@ export default function Game({ session, inviteUrl, muted, onMuted, onLeave, onRe
   if (ui.stage === 'gone') return <Notice reason={ui.gone ?? 'lost'} onRetry={onRetry} onHost={onLeave} />;
   if (ui.stage === 'match' && view) {
     // A new match starts with a fresh screen.
-    return <Play key={ui.settings.place + view.players.map((p) => p.name).join() + view.mission.sites.join()} session={session} ui={ui} view={view} muted={muted} onMuted={onMuted} onLeave={onLeave} />;
+    return <Play key={ui.settings.place + view.players.map((p) => p.name).join() + view.contracts[0]?.site} session={session} ui={ui} view={view} muted={muted} onMuted={onMuted} onLeave={onLeave} />;
   }
   if (ui.stage === 'lobby') return <Lobby session={session} ui={ui} url={ui.solo ? '' : inviteUrl(ui.code)} onLeave={onLeave} />;
   return (
